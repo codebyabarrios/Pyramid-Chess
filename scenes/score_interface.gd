@@ -137,10 +137,13 @@ func _check_status_popups(side: String, is_frenzy: bool, is_stunned: bool, curre
 			_show_ui_popup("MAX STAMINA", side, Color("#ffffff"))
 
 func _show_ui_popup(msg: String, side: String, color: Color):
+	if get_tree().paused:
+		return
 	var lbl = Label.new()
 	lbl.text = msg
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.custom_minimum_size = Vector2(300, 30)
+	lbl.add_to_group("floating_texts")
 	
 	var settings = LabelSettings.new()
 	settings.font = load("res://PressStart2P.ttf")
@@ -151,7 +154,7 @@ func _show_ui_popup(msg: String, side: String, color: Color):
 	lbl.label_settings = settings
 	
 	lbl.top_level = true
-	lbl.z_index = 100
+	lbl.top_level = true
 	add_child(lbl)
 	
 	var start_pos = Vector2.ZERO
@@ -162,7 +165,7 @@ func _show_ui_popup(msg: String, side: String, color: Color):
 	else:
 		lbl.queue_free()
 		return
-		
+	
 	lbl.global_position = start_pos
 	
 	var tween = create_tween().set_parallel(true)
@@ -508,3 +511,13 @@ func _reposition_ui() -> void:
 
 func _on_check_button_toggled(toggled_on: bool):
 	Global.show_guide_arrows = toggled_on
+
+func set_pause_hud_state(paused_active: bool) -> void:
+	for child in get_children():
+		if child is Label and child != white_score_label and child != black_score_label and child != white_clock_label and child != black_clock_label:
+			var lbl := child as Label
+			if lbl.top_level:
+				lbl.visible = not paused_active
+	for lbl in get_tree().get_nodes_in_group("floating_texts"):
+		if is_instance_valid(lbl) and lbl is CanvasItem:
+			(lbl as CanvasItem).visible = not paused_active

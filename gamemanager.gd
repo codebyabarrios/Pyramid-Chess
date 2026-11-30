@@ -547,6 +547,7 @@ func _spawn_floating_text(text_to_display: String, visual_color: Color, rider_co
 	var text_nodo = Label.new()
 	text_nodo.text = text_to_display
 	text_nodo.modulate = visual_color
+	text_nodo.add_to_group("floating_texts")
 	var settings = LabelSettings.new()
 	settings.font = load("res://PressStart2P.ttf")
 	settings.font_size = 30

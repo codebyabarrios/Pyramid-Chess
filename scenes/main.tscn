@@ -176,16 +176,6 @@ text = "ROUND 1"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="CheckButton" type="CheckButton" parent="CanvasLayer2/UIRoot/ScoreInterface" unique_id=1759031667]
-layout_mode = 0
-offset_left = 1169.0
-offset_top = 70.5
-offset_right = 1437.0
-offset_bottom = 114.5
-theme_override_fonts/font = ExtResource("4_o6xl0")
-theme_override_font_sizes/font_size = 35
-text = "Guide  Arrows"
-
 [node name="PauseMenu2" type="Button" parent="CanvasLayer2/UIRoot" unique_id=1329772183]
 process_mode = 3
 layout_mode = 0
@@ -212,5 +202,4 @@ position = Vector2(64, 64)
 
 [node name="PauseMenu_tscn" parent="." unique_id=1699930732 instance=ExtResource("9_85g3d")]
 
-[connection signal="toggled" from="CanvasLayer2/UIRoot/ScoreInterface/CheckButton" to="CanvasLayer2/UIRoot/ScoreInterface" method="_on_check_button_toggled"]
 [connection signal="pressed" from="CanvasLayer2/UIRoot/PauseMenu2" to="PauseMenu_tscn" method="_on_pause_menu_2_pressed"]

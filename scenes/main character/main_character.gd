@@ -178,13 +178,14 @@ func _process(delta):
 							var spawn_pos = global_position
 							if is_inside_tree():
 								get_tree().create_timer(0.05).timeout.connect(func():
-									if has_finished:
+									if has_finished or get_tree().paused:
 										return
 									if not has_captured_this_turn and is_instance_valid(self):
 										if FLOATING_TEXT_SCENE:
 											var text_instance = FLOATING_TEXT_SCENE.instantiate()
 											if board_node:
 												board_node.add_child(text_instance)
+												text_instance.add_to_group("floating_texts")
 												text_instance.global_position = spawn_pos
 												if text_instance.has_method("start"):
 													text_instance.start("Coming Back!", Color.ORANGE)
@@ -221,6 +222,7 @@ func _process(delta):
 					buffered_move_direction = Vector2.ZERO
 				else:
 					buffered_move_direction = Vector2.ZERO
+	
 
 func _on_area_entered(touched_area: Area2D) -> void:
 	if "has_finished" in self and has_finished:

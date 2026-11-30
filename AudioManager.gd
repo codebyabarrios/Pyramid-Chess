@@ -22,6 +22,9 @@ var music_hard = "res://audio/Hard music level final.mp3"
 var music_player = AudioStreamPlayer.new()
 var sfx_players: Array = []
 
+var music_muted: bool = false
+var sfx_muted: bool = false
+
 func _ready():
 	self.process_mode = Node.PROCESS_MODE_ALWAYS 
 	music_player.bus = "Master"
@@ -36,8 +39,32 @@ func _ready():
 	heartbeat_player.bus = "Master"
 	add_child(heartbeat_player)
 
+func set_music_enabled(enabled: bool):
+	music_muted = not enabled
+	if music_muted:
+		music_player.volume_db = -80.0
+		music_player.stop()
+	else:
+		music_player.volume_db = 0.0
+		if music_player.stream != null and not music_player.playing:
+			music_player.play()
+
+func set_sfx_enabled(enabled: bool):
+	sfx_muted = not enabled
+	if sfx_muted:
+		for p in sfx_players:
+			p.volume_db = -80.0
+			p.stop()
+		heartbeat_player.volume_db = -80.0
+		heartbeat_player.stop()
+	else:
+		for p in sfx_players:
+			p.volume_db = 0.0
+		heartbeat_player.volume_db = 0.0
+
 func play_music(music_stream):
-	if music_stream == null: return
+	if music_stream == null: 
+		return
 	
 	var actual_stream = music_stream
 	if music_stream is String:
@@ -46,10 +73,15 @@ func play_music(music_stream):
 	if actual_stream == null:
 		return
 		
-	if music_player.stream == actual_stream and music_player.playing: 
-		return
-		
 	music_player.stream = actual_stream
+	if music_muted:
+		music_player.volume_db = -80.0
+		return
+	
+	music_player.volume_db = 0.0
+	if music_player.playing:
+		return
+	
 	music_player.play()
 
 func stop_music(): 
@@ -65,7 +97,8 @@ func play_medium(): play_music(music_medium)
 func play_hard(): play_music(music_hard)
 
 func play_sfx(sfx_stream):
-	if sfx_stream == null: return
+	if sfx_muted or sfx_stream == null:
+		return
 	
 	var actual_stream = sfx_stream
 	if sfx_stream is String:
@@ -76,10 +109,12 @@ func play_sfx(sfx_stream):
 		
 	for p in sfx_players:
 		if not p.playing:
+			p.volume_db = 0.0
 			p.stream = actual_stream
 			p.play()
 			return
-			
+	
+	sfx_players[0].volume_db = 0.0
 	sfx_players[0].stream = actual_stream
 	sfx_players[0].play()
 
@@ -87,15 +122,14 @@ func play_error():
 	play_sfx(sfx_error)
 	
 func play_killed(): 
-	
 	play_sfx(sfx_piece_killed)
-	
+
 func play_jump(): 
 	play_sfx(sfx_jump)
-	
+
 func play_slash(): 
 	play_sfx(sfx_slash)
-	
+
 func play_round_finish(): 
 	play_sfx(sfx_round_finished)
 
@@ -106,9 +140,12 @@ func play_health_critical_sfx():
 	play_sfx(sfx_health_critical)
 
 func play_heartbeat_beat():
+	if sfx_muted:
+		return
 	var stream = load(sfx_health_critical) if sfx_health_critical is String else sfx_health_critical
 	if stream == null:
 		return
+	heartbeat_player.volume_db = 0.0
 	heartbeat_player.stream = stream
 	heartbeat_player.play()
 

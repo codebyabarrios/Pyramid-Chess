@@ -5,18 +5,19 @@ const FONT_PATH := "res://assets/fonts/upheavtt.ttf"
 @onready var overlay: ColorRect = get_node_or_null("Overlay")
 @onready var panel: Control = get_node_or_null("Panel")
 
+var margin_box: MarginContainer
 var vbox: VBoxContainer
 var title_label: Label
 var resume_button: Button
 var restart_button: Button
-var audio_button: Button
 var menu_button: Button
 
 var _shared_font: Font = null
 var _tween: Tween
 var _is_closing: bool = false
-var _audio_text: String = "AUDIO: ON"
 var _saved_modulates: Dictionary = {}
+var _mouse_moved_since_open: bool = false
+var _open_timestamp_msec: int = 0
 
 const COLOR_WHITE := Color("#f8fafc")
 const COLOR_GOLD_BORDER := Color("#ffd166")
@@ -76,7 +77,7 @@ func _ready() -> void:
 	_setup_layout_and_styles()
 	_apply_always_process_recursive(self)
 	_connect_signals()
-	_refresh_audio_label()
+	_refresh_all_labels()
 	_center_panel()
 
 	var vp := get_viewport()
@@ -130,7 +131,7 @@ func _ensure_ui_nodes() -> void:
 		add_child(overlay)
 
 	if panel == null:
-		panel = Panel.new()
+		panel = PanelContainer.new()
 		panel.name = "Panel"
 		add_child(panel)
 
@@ -138,13 +139,35 @@ func _ensure_ui_nodes() -> void:
 		move_child(overlay, 0)
 		move_child(panel, 1)
 
-	vbox = panel.find_child("VBoxContainer", true, false) as VBoxContainer
+	margin_box = panel.get_node_or_null("MarginContainer") as MarginContainer
+	if margin_box == null:
+		margin_box = MarginContainer.new()
+		margin_box.name = "MarginContainer"
+		panel.add_child(margin_box)
+	elif margin_box.get_parent() != panel:
+		margin_box.reparent(panel)
+
+	vbox = margin_box.get_node_or_null("VBoxContainer") as VBoxContainer
 	if vbox == null:
 		vbox = VBoxContainer.new()
 		vbox.name = "VBoxContainer"
-		panel.add_child(vbox)
-	elif vbox.get_parent() != panel:
-		vbox.reparent(panel)
+		margin_box.add_child(vbox)
+	elif vbox.get_parent() != margin_box:
+		vbox.reparent(margin_box)
+
+	var valid_button_names := ["ResumeButton", "MusicButton", "SfxButton", "GuideArrowsButton", "RestartButton", "MenuButton"]
+	for child_ctrl in find_children("*", "Control", true, false):
+		var ctrl := child_ctrl as Control
+		if ctrl == null or ctrl == overlay or ctrl == panel or ctrl == margin_box or ctrl == vbox:
+			continue
+		if ctrl is Button:
+			var b := ctrl as Button
+			if b.name not in valid_button_names:
+				b.visible = false
+				b.focus_mode = Control.FOCUS_NONE
+				b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				if b.get_parent() == vbox:
+					vbox.remove_child(b)
 
 	for lbl in find_children("*", "Label", true, false):
 		var label_node := lbl as Label
@@ -166,15 +189,43 @@ func _ensure_ui_nodes() -> void:
 			vbox.add_child(title_label)
 
 	resume_button = _get_or_create_button("ResumeButton", "RESUME")
+	var music_btn := _get_or_create_button("MusicButton", "MUSIC: ON")
+	var sfx_btn := _get_or_create_button("SfxButton", "SFX: ON")
+	var arrows_btn := _get_or_create_button("GuideArrowsButton", "GUIDE ARROWS: ON")
 	restart_button = _get_or_create_button("RestartButton", "RESTART")
-	audio_button = _get_or_create_button("AudioButton", "AUDIO: ON")
 	menu_button = _get_or_create_button("MenuButton", "MAIN MENU")
 
-	var ordered_children: Array[Control] = [title_label, resume_button, restart_button, audio_button, menu_button]
+	var sep := vbox.get_node_or_null("MenuSeparator") as Control
+	if sep == null:
+		sep = Control.new()
+		sep.name = "MenuSeparator"
+		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(sep)
+	sep.custom_minimum_size = Vector2(360, 14)
+
+	var ordered_children: Array[Control] = [
+		title_label,
+		resume_button,
+		music_btn,
+		sfx_btn,
+		arrows_btn,
+		restart_button,
+		sep,
+		menu_button
+	]
 	for i in range(ordered_children.size()):
 		var item := ordered_children[i]
-		if item and item.get_parent() == vbox:
+		if item:
+			if item.get_parent() != vbox:
+				if item.get_parent():
+					item.reparent(vbox)
+				else:
+					vbox.add_child(item)
 			vbox.move_child(item, i)
+			item.visible = true
+			item.modulate = Color.WHITE
+			item.self_modulate = Color.WHITE
+			item.scale = Vector2.ONE
 
 func _get_or_create_button(node_name: String, default_text: String) -> Button:
 	var found := find_child(node_name, true, false) as Button
@@ -196,90 +247,17 @@ func _get_or_create_button(node_name: String, default_text: String) -> Button:
 	found.focus_mode = Control.FOCUS_ALL
 	return found
 
-func _normal_button_style(bg: Color, border: Color, bottom_shadow: Color, bottom_thickness: int) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.border_width_bottom = bottom_thickness
-	sb.set_corner_radius_all(4)
-	sb.shadow_color = bottom_shadow
-	sb.shadow_offset = Vector2(0, bottom_thickness)
-	sb.content_margin_left = 24
-	sb.content_margin_right = 24
-	sb.content_margin_top = 13
-	sb.content_margin_bottom = 13
-	return sb
-
-func _pressed_button_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.border_width_bottom = 0
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 24
-	sb.content_margin_right = 24
-	sb.content_margin_top = 16
-	sb.content_margin_bottom = 10
-	return sb
-
-func _setup_button(btn: Button, is_primary: bool, shared_font: Font) -> void:
-	if btn == null:
-		return
-
-	btn.theme = null
-	btn.visible = true
-	btn.disabled = false
-	btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	btn.focus_mode = Control.FOCUS_ALL
-	btn.modulate = Color.WHITE
-	btn.self_modulate = Color.WHITE
-	btn.custom_minimum_size = Vector2(360, 52)
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	btn.position = Vector2.ZERO
-	btn.offset_left = 0.0
-	btn.offset_top = 0.0
-	btn.offset_right = 0.0
-	btn.offset_bottom = 0.0
-
-	if shared_font:
-		btn.add_theme_font_override("font", shared_font)
-	btn.add_theme_font_size_override("font_size", 21)
-	btn.add_theme_constant_override("outline_size", 0)
-	btn.add_theme_constant_override("shadow_offset_x", 0)
-	btn.add_theme_constant_override("shadow_offset_y", 0)
-
-	if is_primary:
-		btn.add_theme_stylebox_override("normal", _normal_button_style(COLOR_RESUME_BG, COLOR_GOLD_BORDER, COLOR_GOLD_SHADOW, 4))
-		btn.add_theme_stylebox_override("hover", _normal_button_style(COLOR_RESUME_HOVER, COLOR_GOLD_LIGHT, COLOR_GOLD_SHADOW, 4))
-		btn.add_theme_stylebox_override("focus", _normal_button_style(COLOR_RESUME_HOVER, COLOR_GOLD_LIGHT, COLOR_GOLD_SHADOW, 4))
-		btn.add_theme_stylebox_override("pressed", _pressed_button_style(COLOR_RESUME_PRESSED, COLOR_GOLD_SHADOW))
-		btn.add_theme_color_override("font_color", COLOR_DARK_TEXT)
-		btn.add_theme_color_override("font_hover_color", COLOR_DARK_TEXT)
-		btn.add_theme_color_override("font_focus_color", COLOR_DARK_TEXT)
-		btn.add_theme_color_override("font_pressed_color", COLOR_DARK_TEXT)
-	else:
-		btn.add_theme_stylebox_override("normal", _normal_button_style(COLOR_SEC_BG, COLOR_SEC_BORDER, COLOR_SEC_SHADOW, 3))
-		btn.add_theme_stylebox_override("hover", _normal_button_style(COLOR_SEC_HOVER, COLOR_GOLD_LIGHT, COLOR_SEC_SHADOW, 3))
-		btn.add_theme_stylebox_override("focus", _normal_button_style(COLOR_SEC_HOVER, COLOR_GOLD_LIGHT, COLOR_SEC_SHADOW, 3))
-		btn.add_theme_stylebox_override("pressed", _pressed_button_style(COLOR_SEC_PRESSED, COLOR_GOLD_BORDER))
-		btn.add_theme_color_override("font_color", COLOR_WHITE)
-		btn.add_theme_color_override("font_hover_color", COLOR_GOLD_LIGHT)
-		btn.add_theme_color_override("font_focus_color", COLOR_GOLD_LIGHT)
-		btn.add_theme_color_override("font_pressed_color", COLOR_WHITE)
-
 func _style_pause_trigger(btn: Button, shared_font: Font) -> void:
 	if btn == null:
 		return
 
-	btn.text = "||"
+	btn.text = "|| [ESC]"
 	btn.theme = null
-	btn.custom_minimum_size = Vector2(56, 48)
+	btn.custom_minimum_size = Vector2(118, 44)
+	btn.position = Vector2(12, 12)
 	if shared_font:
 		btn.add_theme_font_override("font", shared_font)
-	btn.add_theme_font_size_override("font_size", 38)
+	btn.add_theme_font_size_override("font_size", 18)
 
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = COLOR_SEC_BG
@@ -330,16 +308,21 @@ func _setup_layout_and_styles() -> void:
 		mat.shader = sh
 		overlay.material = mat
 
-	var pad_x := 32
-	var pad_y := 28
+	var pad_x: int = 32
+	var pad_y: int = 28
 
 	if panel:
 		panel.theme = null
+		panel.clip_contents = false
 		panel.anchor_left = 0.0
 		panel.anchor_top = 0.0
 		panel.anchor_right = 0.0
 		panel.anchor_bottom = 0.0
-		panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		panel.offset_left = 0.0
+		panel.offset_top = 0.0
+		panel.offset_right = 0.0
+		panel.offset_bottom = 0.0
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.modulate = Color.WHITE
 		panel.self_modulate = Color.WHITE
 		panel.scale = Vector2.ONE
@@ -354,21 +337,34 @@ func _setup_layout_and_styles() -> void:
 		panel_style.shadow_color = COLOR_PANEL_SHADOW
 		panel_style.shadow_size = 10
 		panel_style.shadow_offset = Vector2(0, 6)
-		panel_style.content_margin_left = pad_x
-		panel_style.content_margin_right = pad_x
-		panel_style.content_margin_top = pad_y
-		panel_style.content_margin_bottom = pad_y
+		panel_style.content_margin_left = 0
+		panel_style.content_margin_right = 0
+		panel_style.content_margin_top = 0
+		panel_style.content_margin_bottom = 0
 		panel.add_theme_stylebox_override("panel", panel_style)
 
+	if margin_box:
+		margin_box.anchor_left = 0.0
+		margin_box.anchor_top = 0.0
+		margin_box.anchor_right = 1.0
+		margin_box.anchor_bottom = 1.0
+		margin_box.offset_left = 0.0
+		margin_box.offset_top = 0.0
+		margin_box.offset_right = 0.0
+		margin_box.offset_bottom = 0.0
+		margin_box.mouse_filter = Control.MOUSE_FILTER_PASS
+		margin_box.add_theme_constant_override("margin_left", pad_x)
+		margin_box.add_theme_constant_override("margin_right", pad_x)
+		margin_box.add_theme_constant_override("margin_top", pad_y)
+		margin_box.add_theme_constant_override("margin_bottom", pad_y)
+
 	if vbox:
-		vbox.anchor_left = 0.0
-		vbox.anchor_top = 0.0
-		vbox.anchor_right = 0.0
-		vbox.anchor_bottom = 0.0
+		vbox.clip_contents = false
 		vbox.mouse_filter = Control.MOUSE_FILTER_PASS
-		vbox.position = Vector2(pad_x, pad_y)
+		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		vbox.add_theme_constant_override("separation", 16)
+		vbox.add_theme_constant_override("separation", 12)
 
 	_shared_font = null
 	if ResourceLoader.exists(FONT_PATH):
@@ -387,11 +383,6 @@ func _setup_layout_and_styles() -> void:
 		title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_label.modulate = Color.WHITE
 		title_label.self_modulate = Color.WHITE
-		title_label.position = Vector2.ZERO
-		title_label.offset_left = 0.0
-		title_label.offset_top = 0.0
-		title_label.offset_right = 0.0
-		title_label.offset_bottom = 0.0
 		if _shared_font:
 			title_label.add_theme_font_override("font", _shared_font)
 		title_label.add_theme_font_size_override("font_size", 32)
@@ -401,13 +392,9 @@ func _setup_layout_and_styles() -> void:
 		title_label.add_theme_constant_override("shadow_offset_y", 3)
 		title_label.add_theme_color_override("font_shadow_color", COLOR_PANEL_SHADOW)
 
-	_setup_button(resume_button, true, _shared_font)
-	for btn in [restart_button, audio_button, menu_button]:
-		_setup_button(btn, false, _shared_font)
-
-	for btn in [resume_button, restart_button, audio_button, menu_button]:
-		if btn:
-			_set_indicators(btn, false)
+	for btn in _get_menu_buttons():
+		_style_pixel_button(btn, false, false, _shared_font)
+		_set_indicators(btn, false)
 
 	_center_panel()
 
@@ -425,38 +412,24 @@ func _set_indicators(btn: Button, active: bool) -> void:
 	else:
 		btn.text = current_text
 
-func _animate_button_state(btn: Button, active: bool) -> void:
-	if btn == null or not is_instance_valid(btn):
-		return
-	_set_indicators(btn, active)
-	btn.pivot_offset = btn.size * 0.5
-	var target_scale := Vector2(1.04, 1.04) if active else Vector2.ONE
-	var tw := btn.create_tween()
-	tw.tween_property(btn, "scale", target_scale, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
 func _center_panel() -> void:
 	var vp := get_viewport()
 	if not panel or not vp:
 		return
-	var pad_x := 32.0
-	var pad_y := 28.0
-	var content_size := Vector2(360, 320)
-	if vbox:
-		vbox.reset_size()
-		content_size = vbox.get_combined_minimum_size()
-		vbox.size = content_size
-		vbox.position = Vector2(pad_x, pad_y)
 
-	var total_size := Vector2(
-		maxf(424.0, content_size.x + pad_x * 2.0),
-		content_size.y + pad_y * 2.0
-	)
+	panel.visible = true
+	panel.modulate = Color.WHITE
+	panel.self_modulate = Color.WHITE
+	panel.scale = Vector2.ONE
+
+	var min_size := panel.get_combined_minimum_size()
+	var total_size := Vector2(maxf(424.0, min_size.x), maxf(360.0, min_size.y))
 	panel.size = total_size
 	var vp_size := vp.get_visible_rect().size
 	panel.position = (vp_size - total_size) * 0.5
 	panel.pivot_offset = panel.size * 0.5
 
-	for btn in [resume_button, restart_button, audio_button, menu_button]:
+	for btn in _get_menu_buttons():
 		if btn:
 			btn.pivot_offset = btn.size * 0.5
 
@@ -467,34 +440,31 @@ func _connect_signals() -> void:
 		if not pause_btn.pressed.is_connected(_on_pause_button_pressed):
 			pause_btn.pressed.connect(_on_pause_button_pressed)
 
-	if resume_button and not resume_button.pressed.is_connected(_on_resume_button_pressed):
-		resume_button.pressed.connect(_on_resume_button_pressed)
-
-	if restart_button and not restart_button.pressed.is_connected(_on_restart_button_pressed):
-		restart_button.pressed.connect(_on_restart_button_pressed)
-
-	if audio_button and not audio_button.pressed.is_connected(_on_audio_button_pressed):
-		audio_button.pressed.connect(_on_audio_button_pressed)
-
-	if menu_button and not menu_button.pressed.is_connected(_on_menu_button_pressed):
-		menu_button.pressed.connect(_on_menu_button_pressed)
-
-	for btn in [resume_button, restart_button, audio_button, menu_button]:
-		if btn:
-			btn.mouse_entered.connect(func(): _animate_button_state(btn, true))
-			btn.mouse_exited.connect(func(): _animate_button_state(btn, btn.has_focus()))
-			btn.focus_entered.connect(func(): _animate_button_state(btn, true))
-			btn.focus_exited.connect(func(): _animate_button_state(btn, false))
+	var buttons := _get_menu_buttons()
+	for i in range(buttons.size()):
+		var btn := buttons[i]
+		if not btn.pressed.is_connected(_on_menu_button_pressed_custom):
+			btn.pressed.connect(_on_menu_button_pressed_custom.bind(btn))
+		if not btn.button_down.is_connected(_on_menu_button_down):
+			btn.button_down.connect(_on_menu_button_down.bind(btn))
+		if not btn.button_up.is_connected(_on_menu_button_up):
+			btn.button_up.connect(_on_menu_button_up.bind(btn))
+		if not btn.mouse_entered.is_connected(_on_menu_button_mouse_entered):
+			btn.mouse_entered.connect(_on_menu_button_mouse_entered.bind(i))
 
 func _trigger_button_action(btn: Button) -> void:
-	if btn == resume_button:
-		_on_resume_button_pressed()
-	elif btn == restart_button:
-		_on_restart_button_pressed()
-	elif btn == audio_button:
-		_on_audio_button_pressed()
-	elif btn == menu_button:
-		_on_menu_button_pressed()
+	if btn == null:
+		return
+	if _is_toggle_button(btn):
+		_toggle_button_value(btn, 0)
+		return
+	match btn.name:
+		"ResumeButton":
+			_on_resume_button_pressed()
+		"RestartButton":
+			_on_restart_button_pressed()
+		"MenuButton":
+			_on_menu_button_pressed()
 
 func _input(event: InputEvent) -> void:
 	if not visible or _is_closing:
@@ -502,69 +472,88 @@ func _input(event: InputEvent) -> void:
 			_on_pause_button_pressed()
 			_mark_input_handled()
 		return
-	
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+
+	if Time.get_ticks_msec() - _open_timestamp_msec < 120:
+		return
+
+	if event is InputEventMouseMotion:
+		_mouse_moved_since_open = true
+		var vp := get_viewport()
+		var mpos := vp.get_mouse_position() if vp else Vector2.ZERO
+		var buttons := _get_menu_buttons()
+		for i in range(buttons.size()):
+			if buttons[i].get_global_rect().has_point(mpos):
+				_select_button_by_index(i)
+				break
+		return
+
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var vp := get_viewport()
 		var mouse_pos := vp.get_mouse_position() if vp else Vector2.ZERO
-		for btn in [resume_button, restart_button, audio_button, menu_button]:
-			if btn and btn.visible and not btn.disabled and btn.get_global_rect().has_point(mouse_pos):
-				btn.grab_focus()
-				_trigger_button_action(btn)
-				_mark_input_handled()
+		var buttons := _get_menu_buttons()
+		for i in range(buttons.size()):
+			if buttons[i].get_global_rect().has_point(mouse_pos):
+				_mouse_moved_since_open = true
+				_select_button_by_index(i)
 				return
-		_mark_input_handled()
 		return
-	
+
 	if event.is_action_pressed("ui_cancel"):
 		_on_resume_button_pressed()
 		_mark_input_handled()
 		return
-	
-	var buttons: Array[Button] = []
-	for b in [resume_button, restart_button, audio_button, menu_button]:
-		if b and b.visible and not b.disabled:
-			buttons.append(b)
+
+	var buttons := _get_menu_buttons()
 	if buttons.is_empty():
 		return
-	
-	var current_idx := -1
+
+	var current_idx := 0
 	for i in range(buttons.size()):
 		if buttons[i].has_focus():
 			current_idx = i
 			break
-	
+
 	if event.is_action_pressed("ui_down"):
-		var next_idx := 0 if current_idx == -1 else (current_idx + 1) % buttons.size()
-		buttons[next_idx].grab_focus()
+		_select_button_by_index((current_idx + 1) % buttons.size())
 		_mark_input_handled()
 	elif event.is_action_pressed("ui_up"):
-		var prev_idx := buttons.size() - 1 if current_idx <= 0 else current_idx - 1
-		buttons[prev_idx].grab_focus()
+		_select_button_by_index((current_idx - 1 + buttons.size()) % buttons.size())
 		_mark_input_handled()
-	elif event.is_action_pressed("ui_accept"):
-		var target := buttons[current_idx] if current_idx != -1 else buttons[0]
-		_trigger_button_action(target)
+	elif event.is_action_pressed("ui_left"):
+		if _is_toggle_button(buttons[current_idx]):
+			_toggle_button_value(buttons[current_idx], -1)
+			_mark_input_handled()
+	elif event.is_action_pressed("ui_right"):
+		if _is_toggle_button(buttons[current_idx]):
+			_toggle_button_value(buttons[current_idx], 1)
+			_mark_input_handled()
+	elif event.is_action_pressed("ui_accept") and not event.is_echo():
+		_style_pixel_button(buttons[current_idx], true, true, _shared_font)
+		_trigger_button_action(buttons[current_idx])
 		_mark_input_handled()
 
 func _on_pause_button_pressed() -> void:
 	if visible and not _is_closing:
 		return
 	_is_closing = false
+	_mouse_moved_since_open = false
+	_open_timestamp_msec = Time.get_ticks_msec()
 	_set_scene_modulate_normal(true)
-	_refresh_audio_label()
+	_set_transient_hud_paused(true)
+	_ensure_ui_nodes()
+	_refresh_all_labels()
 	_center_panel()
 	show()
 	get_tree().paused = true
 	_animate_open()
-	if resume_button:
-		resume_button.grab_focus()
-		_animate_button_state(resume_button, true)
+	_select_button_by_index(0)
 
 func _on_resume_button_pressed() -> void:
 	if not visible or _is_closing:
 		return
 	_is_closing = true
 	_set_scene_modulate_normal(false)
+	_set_transient_hud_paused(false)
 	get_tree().paused = false
 	_animate_close()
 
@@ -591,7 +580,7 @@ func _on_restart_button_pressed() -> void:
 	_set_scene_modulate_normal(false)
 	get_tree().paused = false
 	hide()
-	
+
 	var gm := get_node_or_null("/root/Gamemanager")
 	if gm:
 		if "active_game" in gm:
@@ -600,61 +589,39 @@ func _on_restart_button_pressed() -> void:
 			gm.white_clock_active = true
 		if "black_clock_active" in gm:
 			gm.black_clock_active = true
-	
+
 	var board := _find_board_to_reset()
 	if board and board.has_method("reset_for_new_round"):
 		board.reset_for_new_round()
-	
+
 	if get_tree().current_scene:
 		get_tree().reload_current_scene()
 
-func _on_audio_button_pressed() -> void:
-	var master_bus = AudioServer.get_bus_index("Master")
-	var is_muted = AudioServer.is_bus_mute(master_bus)
-	AudioServer.set_bus_mute(master_bus, not is_muted)
-	_refresh_audio_label()
-	
-	if audio_button:
-		audio_button.pivot_offset = audio_button.size * 0.5
-		var tw := audio_button.create_tween().set_parallel(true)
-		tw.tween_property(audio_button, "modulate", COLOR_AUDIO_FLASH, 0.08)
-		tw.tween_property(audio_button, "scale", Vector2(1.08, 1.08), 0.08)
-		tw.chain().set_parallel(true)
-		tw.tween_property(audio_button, "modulate", Color.WHITE, 0.14)
-		tw.tween_property(audio_button, "scale", Vector2(1.04, 1.04), 0.14)
-
-func _on_menu_button_pressed() -> void:
-	_is_closing = false
-	_set_scene_modulate_normal(false)
-	get_tree().paused = false
-	hide()
-	get_tree().change_scene_to_file("res://MainMenu.tscn")
-
-func _refresh_audio_label() -> void:
-	if audio_button == null:
+func _on_menu_button_pressed_custom(btn: Button) -> void:
+	if btn == null or not is_instance_valid(btn):
 		return
-	var master_bus = AudioServer.get_bus_index("Master")
-	var is_muted = AudioServer.is_bus_mute(master_bus)
-	_audio_text = "AUDIO: OFF" if is_muted else "AUDIO: ON"
-	var has_focus_now := audio_button.has_focus()
-	audio_button.text = "> %s <" % _audio_text if has_focus_now else _audio_text
+	if Time.get_ticks_msec() - _open_timestamp_msec < 120:
+		return
+	var buttons := _get_menu_buttons()
+	var idx := buttons.find(btn)
+	if idx != -1:
+		_mouse_moved_since_open = true
+		_select_button_by_index(idx)
+	_trigger_button_action(btn)
 
 func _animate_open() -> void:
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	_center_panel()
 	if panel:
-		panel.scale = Vector2(0.85, 0.85)
-		panel.modulate.a = 0.0
+		panel.scale = Vector2(0.94, 0.94)
+		panel.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	if overlay:
-		overlay.modulate.a = 0.0
-	
-	_tween = create_tween().set_parallel(true)
-	if overlay:
-		_tween.tween_property(overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		overlay.modulate = Color(1.0, 1.0, 1.0, 1.0)
+
+	_tween = create_tween()
 	if panel:
-		_tween.tween_property(panel, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_tween.tween_property(panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tween.tween_property(panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _animate_close() -> void:
 	if _tween and _tween.is_valid():
@@ -673,3 +640,261 @@ func _animate_close() -> void:
 
 func _on_pause_menu_2_pressed() -> void:
 	_on_pause_button_pressed()
+
+func _get_menu_buttons() -> Array[Button]:
+	var list: Array[Button] = []
+	for node_name in ["ResumeButton", "MusicButton", "SfxButton", "GuideArrowsButton", "RestartButton", "MenuButton"]:
+		var b := find_child(node_name, true, false) as Button
+		if b and b.visible and not b.disabled:
+			list.append(b)
+	return list
+
+func _is_toggle_button(btn: Button) -> bool:
+	if btn == null:
+		return false
+	return btn.name in ["MusicButton", "SfxButton", "GuideArrowsButton"]
+
+func _get_toggle_state(btn: Button) -> bool:
+	if btn == null:
+		return false
+	var am := get_node_or_null("/root/AudioManager")
+	match btn.name:
+		"MusicButton":
+			var bus := AudioServer.get_bus_index("Music")
+			if bus != -1:
+				return not AudioServer.is_bus_mute(bus)
+			if am and "music_muted" in am:
+				return not bool(am.music_muted)
+			return true
+		"SfxButton":
+			var bus := AudioServer.get_bus_index("SFX")
+			if bus != -1:
+				return not AudioServer.is_bus_mute(bus)
+			if am and "sfx_muted" in am:
+				return not bool(am.sfx_muted)
+			return true
+		"GuideArrowsButton":
+			return bool(Global.get("show_guide_arrows"))
+	return false
+
+func _set_toggle_state(btn: Button, enabled: bool) -> void:
+	if btn == null:
+		return
+	var am := get_node_or_null("/root/AudioManager")
+	match btn.name:
+		"MusicButton":
+			var bus := AudioServer.get_bus_index("Music")
+			if bus != -1:
+				AudioServer.set_bus_mute(bus, not enabled)
+			if am:
+				if "music_muted" in am:
+					am.music_muted = not enabled
+				if am.has_method("set_music_enabled"):
+					am.set_music_enabled(enabled)
+		"SfxButton":
+			var bus := AudioServer.get_bus_index("SFX")
+			if bus != -1:
+				AudioServer.set_bus_mute(bus, not enabled)
+			if am:
+				if "sfx_muted" in am:
+					am.sfx_muted = not enabled
+				if am.has_method("set_sfx_enabled"):
+					am.set_sfx_enabled(enabled)
+		"GuideArrowsButton":
+			Global.set("show_guide_arrows", enabled)
+	_refresh_all_labels()
+
+func _toggle_button_value(btn: Button, step_dir: int = 0) -> void:
+	if not _is_toggle_button(btn):
+		return
+	var current := _get_toggle_state(btn)
+	var next_val := not current if step_dir == 0 else (step_dir > 0)
+	_set_toggle_state(btn, next_val)
+	btn.pivot_offset = btn.size * 0.5
+	var tw := btn.create_tween().set_parallel(true)
+	tw.tween_property(btn, "modulate", COLOR_AUDIO_FLASH, 0.08)
+	tw.tween_property(btn, "scale", Vector2(1.06, 1.06), 0.08)
+	tw.chain().set_parallel(true)
+	tw.tween_property(btn, "modulate", Color.WHITE, 0.14)
+	tw.tween_property(btn, "scale", Vector2(1.02, 1.02), 0.14)
+
+func _style_pixel_button(btn: Button, is_focused: bool, is_pressed: bool, shared_font: Font) -> void:
+	if btn == null:
+		return
+
+	btn.theme = null
+	btn.visible = true
+	btn.disabled = false
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.modulate = Color.WHITE
+	btn.self_modulate = Color.WHITE
+	btn.custom_minimum_size = Vector2(360, 50)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	if shared_font:
+		btn.add_theme_font_override("font", shared_font)
+	btn.add_theme_font_size_override("font_size", 20)
+	btn.add_theme_constant_override("outline_size", 0)
+	btn.add_theme_constant_override("shadow_offset_x", 0)
+	btn.add_theme_constant_override("shadow_offset_y", 0)
+
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(3)
+	sb.set_border_width_all(2)
+
+	if is_focused:
+		sb.bg_color = Color("#ffd400")
+		sb.border_color = Color("#fff3a1")
+		sb.border_width_bottom = 0 if is_pressed else 3
+		sb.shadow_color = Color("#8a6d00")
+		sb.shadow_offset = Vector2(0, 0 if is_pressed else 3)
+		sb.content_margin_left = 20
+		sb.content_margin_right = 20
+		sb.content_margin_top = 15 if is_pressed else 12
+		sb.content_margin_bottom = 9 if is_pressed else 12
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb)
+		btn.add_theme_stylebox_override("focus", sb)
+		btn.add_theme_stylebox_override("pressed", sb)
+		btn.add_theme_color_override("font_color", COLOR_DARK_TEXT)
+		btn.add_theme_color_override("font_hover_color", COLOR_DARK_TEXT)
+		btn.add_theme_color_override("font_focus_color", COLOR_DARK_TEXT)
+		btn.add_theme_color_override("font_pressed_color", COLOR_DARK_TEXT)
+	else:
+		sb.bg_color = Color("#1e2230")
+		sb.border_color = Color("#4a526d")
+		sb.border_width_bottom = 0 if is_pressed else 3
+		sb.shadow_color = Color("#0c0e14")
+		sb.shadow_offset = Vector2(0, 0 if is_pressed else 2)
+		sb.content_margin_left = 20
+		sb.content_margin_right = 20
+		sb.content_margin_top = 15 if is_pressed else 12
+		sb.content_margin_bottom = 9 if is_pressed else 12
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb)
+		btn.add_theme_stylebox_override("focus", sb)
+		btn.add_theme_stylebox_override("pressed", sb)
+
+		if _is_toggle_button(btn):
+			var is_on := _get_toggle_state(btn)
+			var val_color := Color("#39ff14") if is_on else Color("#8a92a6")
+			btn.add_theme_color_override("font_color", val_color)
+			btn.add_theme_color_override("font_hover_color", val_color)
+			btn.add_theme_color_override("font_focus_color", val_color)
+			btn.add_theme_color_override("font_pressed_color", val_color)
+		else:
+			btn.add_theme_color_override("font_color", Color("#ffffff"))
+			btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
+			btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
+			btn.add_theme_color_override("font_pressed_color", Color("#ffffff"))
+
+func _refresh_all_labels() -> void:
+	var buttons := _get_menu_buttons()
+	var focused_btn: Button = null
+	for b in buttons:
+		if b.has_focus():
+			focused_btn = b
+			break
+
+	for b in buttons:
+		var base_label := ""
+		match b.name:
+			"ResumeButton":
+				base_label = "RESUME"
+			"MusicButton":
+				base_label = "MUSIC: ON" if _get_toggle_state(b) else "MUSIC: OFF"
+			"SfxButton":
+				base_label = "SFX: ON" if _get_toggle_state(b) else "SFX: OFF"
+			"GuideArrowsButton":
+				base_label = "GUIDE ARROWS: ON" if _get_toggle_state(b) else "GUIDE ARROWS: OFF"
+			"RestartButton":
+				base_label = "RESTART"
+			"MenuButton":
+				base_label = "MAIN MENU"
+
+		var is_act := (b == focused_btn)
+		b.text = "> %s <" % base_label if is_act else base_label
+		_style_pixel_button(b, is_act, false, _shared_font)
+
+func _select_button_by_index(idx: int) -> void:
+	var buttons := _get_menu_buttons()
+	if buttons.is_empty():
+		return
+	var wrapped := wrapi(idx, 0, buttons.size())
+	var selected := buttons[wrapped]
+	for i in range(buttons.size()):
+		var b := buttons[i]
+		var active := (i == wrapped)
+		var base_label := _strip_arrows(b.text)
+		b.text = "> %s <" % base_label if active else base_label
+		_style_pixel_button(b, active, false, _shared_font)
+		b.pivot_offset = b.size * 0.5
+		var target_scale := Vector2(1.03, 1.03) if active else Vector2.ONE
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", target_scale, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if selected.has_focus() == false:
+		selected.grab_focus()
+
+func _strip_arrows(raw: String) -> String:
+	var t := raw.strip_edges()
+	if t.begins_with(">"):
+		t = t.substr(1).strip_edges()
+	if t.ends_with("<"):
+		t = t.substr(0, t.length() - 1).strip_edges()
+	return t
+
+func _on_menu_button_mouse_entered(index: int) -> void:
+	if not _mouse_moved_since_open:
+		return
+	_select_button_by_index(index)
+
+func _on_menu_button_down(btn: Button) -> void:
+	if not _mouse_moved_since_open:
+		return
+	var buttons := _get_menu_buttons()
+	var idx := buttons.find(btn)
+	if idx != -1:
+		_select_button_by_index(idx)
+	_style_pixel_button(btn, true, true, _shared_font)
+
+func _on_menu_button_up(btn: Button) -> void:
+	if not is_instance_valid(btn):
+		return
+	_style_pixel_button(btn, btn.has_focus(), false, _shared_font)
+
+func _set_transient_hud_paused(paused_active: bool) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var score_ui := scene.find_child("ScoreInterface", true, false)
+	if score_ui and score_ui.has_method("set_pause_hud_state"):
+		score_ui.set_pause_hud_state(paused_active)
+
+func _on_menu_button_pressed() -> void:
+	_is_closing = false
+	_set_scene_modulate_normal(false)
+	_set_transient_hud_paused(false)
+	get_tree().paused = false
+	hide()
+	get_tree().change_scene_to_file("res://MainMenu.tscn")
+
+func _set_external_guide_arrows_visible(show_external: bool) -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	for node in scene.find_children("*", "CanvasItem", true, false):
+		if node == null or not is_instance_valid(node):
+			continue
+		if is_ancestor_of(node) or node == self:
+			continue
+		var n_lower := String(node.name).to_lower()
+		if "guide_arrow" in n_lower or "guidearrow" in n_lower or "arrows_toggle" in n_lower or "arrow_toggle" in n_lower:
+			node.visible = show_external
+		elif node is Label and (node as Label).text.strip_edges().to_upper().begins_with("GUIDE ARROWS"):
+			node.visible = show_external
+			var parent_ctrl := node.get_parent() as Control
+			if parent_ctrl and parent_ctrl != scene and not is_ancestor_of(parent_ctrl):
+				if parent_ctrl is HBoxContainer or parent_ctrl is VBoxContainer:
+					parent_ctrl.visible = show_external
