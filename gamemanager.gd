@@ -31,6 +31,12 @@ const MAX_BOARDS: int = 3
 var _tiempo_real_blancas: float = 180.0
 var _tiempo_real_negras: float = 180.0
 
+var white_is_moving: bool = false
+var black_is_moving: bool = false
+var _white_move_grace_timer: float = 0.0
+var _black_move_grace_timer: float = 0.0
+const MOVE_ACTIVE_GRACE: float = 0.25
+
 var white_time_left: float:
 	get: return _tiempo_real_blancas
 	set(_val): pass
@@ -139,11 +145,24 @@ func _process(delta: float) -> void:
 			_time_ran_out()
 
 func _process_energy_timers(delta: float):
+	if _white_move_grace_timer > 0.0:
+		_white_move_grace_timer = max(_white_move_grace_timer - delta, 0.0)
+	if _black_move_grace_timer > 0.0:
+		_black_move_grace_timer = max(_black_move_grace_timer - delta, 0.0)
+	
+	white_is_moving = _white_move_grace_timer > 0.0
+	black_is_moving = _black_move_grace_timer > 0.0
+	
 	if Global.difficulty == "medium":
 		if not white_is_stunned:
 			white_energy = min(white_energy + 8.0 * delta, max_energy)
 		if not black_is_stunned:
 			black_energy = min(black_energy + 8.0 * delta, max_energy)
+	elif Global.difficulty == "hard":
+		if not white_is_stunned and white_is_moving:
+			white_energy = min(white_energy + 10.0 * delta, max_energy)
+		if not black_is_stunned and black_is_moving:
+			black_energy = min(black_energy + 10.0 * delta, max_energy)
 	
 	if white_is_frenzy:
 		white_frenzy_timer -= delta
@@ -159,14 +178,20 @@ func _process_energy_timers(delta: float):
 	
 	if white_is_stunned:
 		white_stun_timer -= delta
+		var stun_progress := clampf(1.0 - (white_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
+		white_energy = stun_progress * max_energy
 		if white_stun_timer <= 0:
 			white_is_stunned = false
+			white_stun_timer = 0.0
 			white_energy = max_energy if Global.difficulty != "easy" else 0.0
 	
 	if black_is_stunned:
 		black_stun_timer -= delta
+		var stun_progress_b := clampf(1.0 - (black_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
+		black_energy = stun_progress_b * max_energy
 		if black_stun_timer <= 0:
 			black_is_stunned = false
+			black_stun_timer = 0.0
 			black_energy = max_energy if Global.difficulty != "easy" else 0.0
 
 func _time_ran_out() -> void:
@@ -186,13 +211,14 @@ func process_capture(piece_type: String, same_color: bool, rider_color: String, 
 		_tiempo_real_blancas += incremento_seleccionado
 	else:
 		_tiempo_real_negras += incremento_seleccionado
-	
+
 	var old_points: float = white_points if rider_color == "white" else black_points
 	var current_points: float = old_points
 	var text_to_display: String = ""
-	var visual_color = Color("#ffffff")
-	var energy_gain = 0.0
-	
+	var visual_color: Color = Color("#ffffff")
+	var energy_gain: float = 0.0
+	var floating_gain_text: String = ""
+
 	match piece_type:
 		"pawn":
 			energy_gain = 10.0
@@ -251,90 +277,107 @@ func process_capture(piece_type: String, same_color: bool, rider_color: String, 
 				current_points += 100
 				text_to_display = "FINISH!"
 				visual_color = Color("#ffd700")
+				floating_gain_text = "+100 PTS"
 				if rider_color == "white":
 					white_points = current_points
 					white_clock_active = false
 				else:
 					black_points = current_points
 					black_clock_active = false
-				
+
 				kings_captured_this_round += 1
-				var required_captures = 1 if Global.total_players == 1 else 2
-				
+				var required_captures: int = 1 if Global.total_players == 1 else 2
+
 				if kings_captured_this_round >= required_captures:
 					kings_captured_this_round = 0
 					is_game_over_triggered = true
 					active_game = false
 					AudioManager.play_round_finish()
 					AudioManager.stop_music()
-					
+
 					_record_round_stats()
 					_disable_all_boards_processing()
 					_trigger_panel_display("Kings Captured")
 					return
-	
+
+	var applied_energy_gain: float = 0.0
 	if not same_color and piece_type != "king":
 		AudioManager.play_killed()
+		applied_energy_gain = energy_gain
 		if Global.difficulty == "easy":
-			_add_energy(rider_color, energy_gain)
+			applied_energy_gain = energy_gain
+			_add_energy(rider_color, applied_energy_gain)
 		elif Global.difficulty == "medium":
-			_add_energy(rider_color, energy_gain * 0.5)
+			applied_energy_gain = energy_gain * 0.5
+			_add_energy(rider_color, applied_energy_gain)
 		elif Global.difficulty == "hard":
-			_add_energy(rider_color, energy_gain * 0.8)
-		
-		var multiplier = 1.0
+			applied_energy_gain = energy_gain * 0.8
+			_add_energy(rider_color, applied_energy_gain)
+
+		var multiplier: float = 1.0
 		if rider_color == "white" and white_is_frenzy:
 			multiplier = 2.0
 		elif rider_color == "black" and black_is_frenzy:
 			multiplier = 2.0
 		if multiplier > 1.0:
-			var point_diff = current_points - old_points
-			if point_diff > 0:
+			var point_diff: float = current_points - old_points
+			if point_diff > 0.0:
 				current_points = old_points + (point_diff * multiplier)
 				text_to_display += " (x2)"
 				visual_color = Color("#00ffff")
-	
-	if current_points < 0:
+
+	if current_points < 0.0:
 		current_points = 0.0
+
+	var pts_delta: int = int(roundf(current_points - old_points))
+	if pts_delta > 0:
+		floating_gain_text = "+%d PTS" % pts_delta
+	elif pts_delta < 0:
+		floating_gain_text = "%d PTS" % pts_delta
+	elif applied_energy_gain > 0.0:
+		floating_gain_text = "+%d%%" % int(roundf(applied_energy_gain))
+
 	if rider_color == "white":
 		white_points = current_points
 	else:
 		black_points = current_points
-	
+
 	if same_color:
 		_handle_player_damage(rider_color)
-		
+
 		if white_health <= 0 or black_health <= 0:
 			is_game_over_triggered = true
 			active_game = false
 			AudioManager.play_game_over()
-			
+
 			if white_health <= 0:
 				rounds_won_p2 += 1
 			else:
 				rounds_won_p1 += 1
-			
+
 			total_points_p1 += white_points
 			total_points_p2 += black_points
 			if _tiempo_real_blancas > best_time_p1:
 				best_time_p1 = _tiempo_real_blancas
 			if _tiempo_real_negras > best_time_p2:
 				best_time_p2 = _tiempo_real_negras
-			
+
 			_disable_all_boards_processing()
-			var loser_name = "Player 1" if white_health <= 0 else "Player 2"
+			var loser_name: String = "Player 1" if white_health <= 0 else "Player 2"
 			_trigger_panel_display(loser_name + "Died!")
 			return
-	
+
 	var score_interface = get_tree().current_scene.find_child("ScoreInterface", true, false)
 	if score_interface and score_interface.has_method("update_score_labels"):
 		score_interface.update_score_labels()
 		if text_to_display != "" and score_interface.has_method("add_operation_to_history"):
 			current_points = round(current_points)
-			var formatted_history = text_to_display + " -> " + format_points(current_points)
+			var formatted_history: String = text_to_display + " -> " + format_points(current_points)
 			score_interface.add_operation_to_history(rider_color, formatted_history, visual_color)
-	
-	if text_to_display != "":
+
+	if floating_gain_text != "":
+		_spawn_floating_text(floating_gain_text, visual_color, rider_color)
+	elif text_to_display != "":
 		_spawn_floating_text(text_to_display, visual_color, rider_color)
 
 func can_rider_move(rider_color: String) -> bool:
@@ -343,13 +386,14 @@ func can_rider_move(rider_color: String) -> bool:
 	return not black_is_stunned
 
 func consume_movement_energy(rider_color: String):
+	notify_rider_moved(rider_color)
 	if Global.difficulty == "medium":
 		_add_energy(rider_color, -15.0)
 	elif Global.difficulty == "hard":
 		_add_energy(rider_color, 4.0)
 
 func apply_idle_drain(rider_color: String, delta: float):
-	if Global.difficulty == "hard":
+	if Global.difficulty == "hard" and not is_rider_moving(rider_color):
 		_add_energy(rider_color, -25.0 * delta)
 
 func _add_energy(rider_color: String, amount: float):
@@ -525,6 +569,14 @@ func _reset_energy_by_difficulty():
 	black_is_frenzy = false
 	white_is_stunned = false
 	black_is_stunned = false
+	white_frenzy_timer = 0.0
+	black_frenzy_timer = 0.0
+	white_stun_timer = 0.0
+	black_stun_timer = 0.0
+	white_is_moving = false
+	black_is_moving = false
+	_white_move_grace_timer = 0.0
+	_black_move_grace_timer = 0.0
 	if Global.difficulty == "easy":
 		white_energy = 0.0
 		black_energy = 0.0
@@ -550,18 +602,18 @@ func _spawn_floating_text(text_to_display: String, visual_color: Color, rider_co
 	text_nodo.add_to_group("floating_texts")
 	var settings = LabelSettings.new()
 	settings.font = load("res://PressStart2P.ttf")
-	settings.font_size = 30
+	settings.font_size = 18
 	settings.font_color = visual_color
-	settings.outline_size = 6
+	settings.outline_size = 3
 	settings.outline_color = Color(0, 0, 0)
 	text_nodo.label_settings = settings
 	text_nodo.top_level = true
 	text_nodo.z_index = 100
-	text_nodo.global_position = spawn_position + Vector2(-50, -40)
+	text_nodo.global_position = spawn_position + Vector2(-32, -28)
 	get_tree().current_scene.add_child(text_nodo)
 	var tween = get_tree().create_tween().set_parallel(true)
 	tween.tween_property(text_nodo, "global_position:y", text_nodo.global_position.y - 60, 0.8)
-	tween.tween_property(text_nodo, "modulate:a", 0.0, 0.8)
+	tween.tween_property(text_nodo, "modulate:a", 0.0, 0.7)
 	tween.chain().tween_callback(text_nodo.queue_free)
 
 func format_points(points: float) -> String:
@@ -755,3 +807,16 @@ func _do_hitstop_and_shake(freeze_seconds: float = 0.06, shake_px: float = 5.0) 
 		if s_ui and s_ui.has_method("ensure_hud_visible"):
 			s_ui.ensure_hud_visible()
 	)
+
+func notify_rider_moved(rider_color: String) -> void:
+	if rider_color == "white":
+		_white_move_grace_timer = MOVE_ACTIVE_GRACE
+		white_is_moving = true
+	else:
+		_black_move_grace_timer = MOVE_ACTIVE_GRACE
+		black_is_moving = true
+
+func is_rider_moving(rider_color: String) -> bool:
+	if rider_color == "white":
+		return white_is_moving or _white_move_grace_timer > 0.0
+	return black_is_moving or _black_move_grace_timer > 0.0

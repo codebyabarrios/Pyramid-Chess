@@ -1,10 +1,10 @@
+TextureRect
 CanvasLayer
 VBoxContainer
 Button
 Label
 PanelContainer
 ColorRect
-TextureRect
 TextEdit
 Control
 CheckButton

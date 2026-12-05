@@ -56,6 +56,14 @@ func _ready() -> void:
 			if "black_hearts_box" in score_interface and is_instance_valid(score_interface.black_hearts_box): score_interface.black_hearts_box.visible = false
 			if "white_energy_bar" in score_interface and is_instance_valid(score_interface.white_energy_bar): score_interface.white_energy_bar.visible = false
 			if "black_energy_bar" in score_interface and is_instance_valid(score_interface.black_energy_bar): score_interface.black_energy_bar.visible = false
+			if "white_id_label" in score_interface and is_instance_valid(score_interface.white_id_label): score_interface.white_id_label.visible = false
+			if "black_id_label" in score_interface and is_instance_valid(score_interface.black_id_label): score_interface.black_id_label.visible = false
+			if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+				score_interface.white_mode_label.visible = false
+				score_interface.white_mode_label.modulate.a = 0.0
+			if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+				score_interface.black_mode_label.visible = false
+				score_interface.black_mode_label.modulate.a = 0.0
 			
 			if points_panel:
 				points_panel.visible = false
@@ -64,14 +72,8 @@ func _ready() -> void:
 		var round_label = score_interface.find_child("RoundLabel", true, false)
 		if round_label:
 			tween.tween_callback(func():
-				round_label.text = "3 ROUNDS\nBoard resets each round"
+				_style_banner_label(round_label, "3 ROUNDS\nBoard resets each round", true)
 				round_label.modulate.a = 0.0
-				round_label.visible = true
-				round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				round_label.anchors_preset = Control.PRESET_CENTER
-				round_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-				round_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 			)
 			tween.tween_property(round_label, "modulate:a", 1.0, 0.25)
 			tween.tween_interval(2.0)
@@ -88,8 +90,20 @@ func _ready() -> void:
 			tween.tween_callback(func():
 				points_panel.visible = true
 				points_panel.modulate.a = 0.0
+				if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+					score_interface.white_mode_label.visible = true
+					score_interface.black_mode_label.modulate.a = 0.0
+				if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+					score_interface.black_mode_label.visible = true
+					score_interface.black_mode_label.modulate.a = 0.0
 			)
+			tween.set_parallel(true)
 			tween.tween_property(points_panel, "modulate:a", 1.0, 0.5)
+			if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+				tween.tween_property(score_interface.white_mode_label, "modulate:a", 1.0, 0.5)
+			if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+				tween.tween_property(score_interface.black_mode_label, "modulate:a", 1.0, 0.5)
+			tween.set_parallel(false)
 		
 		tween.tween_callback(func():
 			_activate_round_gameplay(score_interface, points_panel, 1)
@@ -97,44 +111,50 @@ func _ready() -> void:
 
 func _append_round_and_countdown(tween: Tween, round_label: Control, board_index: int) -> void:
 	tween.tween_callback(func():
-		round_label.text = "ROUND %d" % board_index
+		_style_banner_label(round_label, "ROUND %d" % board_index, false)
 		round_label.modulate.a = 0.0
-		round_label.visible = true
-		round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		round_label.anchors_preset = Control.PRESET_CENTER
-		round_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		round_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	)
-	
 	tween.tween_property(round_label, "modulate:a", 1.0, 0.2)
-	tween.tween_interval(1.2)
+	tween.tween_interval(1.1)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.2)
 	
 	tween.tween_callback(func():
-		AudioManager.play_countdown()
-		round_label.text = "3"
+		if AudioManager.has_method("play_countdown"):
+			AudioManager.play_countdown()
+		_style_banner_label(round_label, "3", false)
+		round_label.modulate.a = 0.0
+	)
+	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
+	tween.tween_interval(0.9)
+	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
+	
+	tween.tween_callback(func():
+		_style_banner_label(round_label, "2", false)
+		round_label.modulate.a = 0.0
+	)
+	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
+	tween.tween_interval(0.9)
+	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
+	
+	tween.tween_callback(func():
+		_style_banner_label(round_label, "1", false)
+		round_label.modulate.a = 0.0
+	)
+	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
+	tween.tween_interval(0.9)
+	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
+	
+	tween.tween_callback(func():
+		_style_banner_label(round_label, "PLAY!", false)
 		round_label.modulate.a = 0.0
 	)
 	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
 	tween.tween_interval(0.75)
-	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
-	
-	tween.tween_callback(func(): round_label.text = "2"; round_label.modulate.a = 0.0)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
-	tween.tween_interval(0.75)
-	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
-	
-	tween.tween_callback(func(): round_label.text = "1"; round_label.modulate.a = 0.0)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
-	tween.tween_interval(0.75)
-	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
-	
-	tween.tween_callback(func(): round_label.text = "PLAY!"; round_label.modulate.a = 0.0)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
-	tween.tween_interval(0.6)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.2)
-	tween.tween_callback(func(): round_label.visible = false)
+	tween.tween_callback(func():
+		if is_instance_valid(round_label):
+			round_label.visible = false
+	)
 
 func _activate_round_gameplay(score_interface: Node, points_panel: Node, board_index: int) -> void:
 	get_tree().paused = false
@@ -161,6 +181,14 @@ func _activate_round_gameplay(score_interface: Node, points_panel: Node, board_i
 	if "black_hearts_box" in score_interface and is_instance_valid(score_interface.black_hearts_box): score_interface.black_hearts_box.visible = true
 	if "white_energy_bar" in score_interface and is_instance_valid(score_interface.white_energy_bar): score_interface.white_energy_bar.visible = true
 	if "black_energy_bar" in score_interface and is_instance_valid(score_interface.black_energy_bar): score_interface.black_energy_bar.visible = true
+	if "white_id_label" in score_interface and is_instance_valid(score_interface.white_id_label): score_interface.white_id_label.visible = true
+	if "black_id_label" in score_interface and is_instance_valid(score_interface.black_id_label): score_interface.black_id_label.visible = true
+	if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+		score_interface.white_mode_label.visible = true
+		score_interface.white_mode_label.modulate.a = 1.0
+	if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+		score_interface.black_mode_label.visible = true
+		score_interface.black_mode_label.modulate.a = 1.0
 	
 	var board_node = _get_active_board(board_index)
 	if board_node:
@@ -205,6 +233,14 @@ func play_round_countdown(board_index: int) -> void:
 	if "black_hearts_box" in score_interface and is_instance_valid(score_interface.black_hearts_box): score_interface.black_hearts_box.visible = false
 	if "white_energy_bar" in score_interface and is_instance_valid(score_interface.white_energy_bar): score_interface.white_energy_bar.visible = false
 	if "black_energy_bar" in score_interface and is_instance_valid(score_interface.black_energy_bar): score_interface.black_energy_bar.visible = false
+	if "white_id_label" in score_interface and is_instance_valid(score_interface.white_id_label): score_interface.white_id_label.visible = false
+	if "black_id_label" in score_interface and is_instance_valid(score_interface.black_id_label): score_interface.black_id_label.visible = false
+	if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+		score_interface.white_mode_label.visible = false
+		score_interface.white_mode_label.modulate.a = 0.0
+	if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+		score_interface.black_mode_label.visible = false
+		score_interface.black_mode_label.modulate.a = 0.0
 	
 	if round_label:
 		var tween = create_tween()
@@ -219,8 +255,20 @@ func play_round_countdown(board_index: int) -> void:
 			tween.tween_callback(func():
 				points_panel.visible = true
 				points_panel.modulate.a = 0.0
+				if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+					score_interface.white_mode_label.visible = true
+					score_interface.white_mode_label.modulate.a = 0.0
+				if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+					score_interface.black_mode_label.visible = true
+					score_interface.black_mode_label.modulate.a = 0.0
 			)
+			tween.set_parallel(true)
 			tween.tween_property(points_panel, "modulate:a", 1.0, 0.5)
+			if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
+				tween.tween_property(score_interface.white_mode_label, "modulate:a", 1.0, 0.5)
+			if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
+				tween.tween_property(score_interface.black_mode_label, "modulate:a", 1.0, 0.5)
+			tween.set_parallel(false)
 		
 		tween.tween_callback(func():
 			_activate_round_gameplay(score_interface, points_panel, board_index)
@@ -235,3 +283,145 @@ func move_to_board(board_index: int) -> void:
 
 func _on_pause_menu_2_pressed() -> void:
 	pass
+
+var _intro_layer: CanvasLayer = null
+var _intro_box: PanelContainer = null
+
+func _ensure_intro_banner_container(round_label: Control) -> Label:
+	if round_label == null:
+		return null
+	var scene_root: Node = get_tree().current_scene
+	if scene_root == null:
+		return round_label as Label
+
+	if _intro_layer == null or not is_instance_valid(_intro_layer):
+		_intro_layer = CanvasLayer.new()
+		_intro_layer.name = "IntroBannerLayer"
+		_intro_layer.layer = 50
+		scene_root.add_child(_intro_layer)
+
+	if _intro_box == null or not is_instance_valid(_intro_box):
+		_intro_box = PanelContainer.new()
+		_intro_box.name = "IntroBannerBox"
+		_intro_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var panel_style := StyleBoxFlat.new()
+		panel_style.bg_color = Color.WHITE
+		panel_style.border_color = Color.BLACK
+		panel_style.border_width_left = 2
+		panel_style.border_width_top = 2
+		panel_style.border_width_right = 2
+		panel_style.border_width_bottom = 2
+		panel_style.set_corner_radius_all(6)
+		panel_style.content_margin_left = 18
+		panel_style.content_margin_right = 18
+		panel_style.content_margin_top = 12
+		panel_style.content_margin_bottom = 12
+		_intro_box.add_theme_stylebox_override("panel", panel_style)
+
+		var old_parent: Node = round_label.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(round_label)
+		_intro_box.add_child(round_label)
+		_intro_layer.add_child(_intro_box)
+
+	return round_label as Label
+
+func _style_and_center_banner(round_label: Control, text_val: String, is_long_intro: bool = false) -> void:
+	var lbl: Label = _ensure_intro_banner_container(round_label)
+	if lbl == null:
+		return
+
+	lbl.text = text_val
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(420.0 if is_long_intro else 220.0, 0.0)
+
+	var settings: LabelSettings = lbl.label_settings
+	if settings == null:
+		settings = LabelSettings.new()
+		settings.font = load("res://PressStart2P.ttf")
+		lbl.label_settings = settings
+
+	settings.font_size = 16 if is_long_intro else 24
+	settings.font_color = Color.BLACK
+	settings.outline_size = 0
+
+	lbl.reset_size()
+	if is_instance_valid(_intro_box):
+		_intro_box.reset_size()
+		_intro_box.visible = true
+		_intro_box.modulate.a = 1.0
+		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		var box_size: Vector2 = _intro_box.get_combined_minimum_size()
+		_intro_box.global_position = Vector2(
+			(vp_size.x - box_size.x) * 0.5,
+			(vp_size.y - box_size.y) * 0.5
+		)
+
+	lbl.visible = true
+
+func _hide_intro_banner(round_label: Control) -> void:
+	if is_instance_valid(round_label):
+		round_label.visible = false
+	if is_instance_valid(_intro_box):
+		_intro_box.visible = false
+
+func _style_banner_label(round_label: Control, text_val: String, is_long_intro: bool = false) -> void:
+	if round_label == null or not is_instance_valid(round_label):
+		return
+
+	var lbl := round_label as Label
+	if lbl == null:
+		round_label.visible = true
+		return
+
+	lbl.text = text_val
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if is_long_intro else TextServer.AUTOWRAP_OFF
+	lbl.custom_minimum_size = Vector2(380.0, 0.0) if is_long_intro else Vector2(180.0, 0.0)
+	lbl.z_index = 100
+
+	var bg_panel := lbl.get_node_or_null("BannerBg") as Panel
+	if bg_panel == null:
+		bg_panel = Panel.new()
+		bg_panel.name = "BannerBg"
+		bg_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg_panel.show_behind_parent = true
+		bg_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg_panel.offset_left = -16.0
+		bg_panel.offset_top = -12.0
+		bg_panel.offset_right = 16.0
+		bg_panel.offset_bottom = 12.0
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color.WHITE
+		sb.border_color = Color.BLACK
+		sb.border_width_left = 2
+		sb.border_width_top = 2
+		sb.border_width_right = 2
+		sb.border_width_bottom = 2
+		sb.set_corner_radius_all(6)
+		bg_panel.add_theme_stylebox_override("panel", sb)
+		lbl.add_child(bg_panel)
+
+	var settings: LabelSettings = lbl.label_settings
+	if settings == null:
+		settings = LabelSettings.new()
+		settings.font = load("res://PressStart2P.ttf")
+		lbl.label_settings = settings
+
+	settings.font_size = 15 if is_long_intro else 26
+	settings.font_color = Color.BLACK
+	settings.outline_size = 0
+
+	lbl.reset_size()
+	var min_sz: Vector2 = lbl.get_combined_minimum_size()
+	lbl.size = min_sz
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	lbl.global_position = Vector2(
+		(vp_size.x - min_sz.x) * 0.5,
+		(vp_size.y - min_sz.y) * 0.5
+	)
+	lbl.visible = true

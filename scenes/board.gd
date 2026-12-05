@@ -8,6 +8,8 @@ const BORDER_OFFSET = 40.0
 const PortalScript = preload("res://portal.gd")
 const STEP_DELAY = 0.75
 const KING_ROW := 0
+const BOARD_P1_COLOR := Color("#38bdf8")
+const BOARD_P2_COLOR := Color("#fb7185")
 
 var movement_speed = 100.0
 var board = []
@@ -54,12 +56,29 @@ func _ready():
 		if get_tree().root.size_changed.is_connected(_adapt_to_viewport):
 			get_tree().root.size_changed.disconnect(_adapt_to_viewport)
 		get_tree().root.size_changed.connect(_adapt_to_viewport)
-
+	
 	_adapt_to_viewport()
 	sync_round_state()
+	_ensure_board_above_wood_background()
 
 func _is_current_round_board() -> bool:
 	return name == "Board2D_1" and Gamemanager.current_board >= 1 and Gamemanager.current_board <= Gamemanager.MAX_BOARDS
+
+func _get_active_set_dict() -> Dictionary:
+	var set_key := String(Global.current_set_name).strip_edges().to_lower()
+	if Global.piece_sets.has(set_key):
+		return Global.piece_sets[set_key]
+	return Global.piece_sets["comun"]
+
+func _get_rider_tex_for_side(white: bool, active_set: Dictionary = {}) -> String:
+	var s: Dictionary = active_set if not active_set.is_empty() else _get_active_set_dict()
+	var key: String = "white_rider" if white else "black_rider"
+	var fallback: String = white_main_character_tex if white else black_main_character_tex
+	if s.has(key):
+		var tex_path: String = (s[key])
+		if ResourceLoader.exists(tex_path):
+			return tex_path
+	return fallback
 
 func reset_for_new_round() -> void:
 	var saved_riders: Array[Node] = []
@@ -69,24 +88,25 @@ func reset_for_new_round() -> void:
 				remove_child(rider)
 			if not saved_riders.has(rider):
 				saved_riders.append(rider)
-
+	
 	for p in active_portals:
 		if is_instance_valid(p) and not p.is_queued_for_deletion():
 			p.queue_free()
 	active_portals.clear()
-
+	
 	for child in get_children():
 		if not is_instance_valid(child) or child.is_queued_for_deletion():
 			continue
 		if child == portal_spawn_timer or child == portal_timer or child == clock_label:
 			continue
 		child.queue_free()
-
+	
 	movement_timer = 0.0
 	paused_ranks.clear()
-
+	
 	create_board()
-
+	
+	var active_set := _get_active_set_dict()
 	for rider in saved_riders:
 		if is_instance_valid(rider):
 			if rider.get_parent() != self:
@@ -97,9 +117,11 @@ func reset_for_new_round() -> void:
 			if "direction" in rider: rider.direction = 0
 			if "buffered_move_direction" in rider: rider.buffered_move_direction = Vector2.ZERO
 			if "is_waiting_for_input" in rider: rider.is_waiting_for_input = false
-			if "input_buffer_timer" in rider: rider.input_buffer_timer = 0.0
+			if "input_buffer_tiner" in rider: rider.nput_buffer_timer = 0.0
+			if "is_white" in rider and rider.has_method("set_side"):
+				rider.set_side(rider.is_white, _get_rider_tex_for_side(rider.is_white, active_set))
 			receive_rider(rider)
-
+	
 	_adapt_to_viewport()
 	sync_round_state()
 
@@ -143,10 +165,10 @@ func _spawn_piece(scene: PackedScene, type: String, is_white: bool, active_set: 
 
 func create_board():
 	board.clear()
-	var active_set = Global.piece_sets[Global.current_set_name]
+	var active_set = _get_active_set_dict()
 	var current_white_tile = load(active_set["white_tile"])
 	var current_black_tile = load(active_set["black_tile"])
-
+	
 	for y in range(BOARD_SIZE):
 		board.append([])
 		for x in range(BOARD_SIZE):
@@ -154,7 +176,7 @@ func create_board():
 			var valid_column_king_queen = (x > 2 and x < 5)
 			var is_valid_column = (x >= 2 and x <= 5)
 			var should_be_white = ((x + y) % 2 == 0)
-
+			
 			if y == 0 and valid_column_king_queen:
 				current_piece = _spawn_piece(king_scene, "king", should_be_white, active_set)
 			elif y == 1 and valid_column_king_queen:
@@ -173,34 +195,34 @@ func create_board():
 						if Global.total_players == 2 or Global.selected_side == "black":
 							current_piece = main_character_scene.instantiate()
 							current_piece.is_white = false
-							current_piece.set_side(false, black_main_character_tex)
+							current_piece.set_side(false, _get_rider_tex_for_side(false, active_set))
 					elif x == 4:
 						if Global.total_players == 2 or Global.selected_side == "white":
 							current_piece = main_character_scene.instantiate()
 							current_piece.is_white = true
-							current_piece.set_side(true, white_main_character_tex)
-
+							current_piece.set_side(true, _get_rider_tex_for_side(true, active_set))
+			
 			if current_piece != null:
 				current_piece.grid_position = Vector2i(x, y)
 				if y % 2 != 0:
 					current_piece.direction = -1
 				else:
 					current_piece.direction = 1
-
+			
 			board[y].append(current_piece)
 			var new_tile = Sprite2D.new()
 			if should_be_white:
 				new_tile.texture = current_white_tile
 			else:
 				new_tile.texture = current_black_tile
-
+			
 			new_tile.position = Vector2((x * TILE_SIZE) + (TILE_SIZE / 2), (y * TILE_SIZE) + (TILE_SIZE / 2))
 			add_child(new_tile)
-
+			
 			if current_piece != null:
 				current_piece.position = new_tile.position
 				add_child(current_piece)
-
+	
 	if name == "Board2D_1":
 		_riders_spawned = true
 
@@ -268,7 +290,7 @@ func _has_rider_at_cell(col: int, row: int, mover_node: Node) -> bool:
 	return false
 
 func _has_blocking_rider_at_cell(col: int, row: int, mover_node: Node) -> bool:
-	var target_cell := Vector2i(wrapi(col, 0, BOARD_SIZE), clampi(row, 0, BOARD_SIZE -1))
+	var target_cell := Vector2i(wrapi(col, 0, BOARD_SIZE), clampi(row, 0, BOARD_SIZE - 1))
 	for player in get_tree().get_nodes_in_group("players"):
 		if not is_instance_valid(player) or player.is_queued_for_deletion():
 			continue
@@ -461,7 +483,12 @@ func _adapt_to_viewport() -> void:
 
 func _draw() -> void:
 	var fondo_rect = Rect2(Vector2(-BORDER_OFFSET, -BORDER_OFFSET), Vector2(TOTAL_BOARD_PIXELS_WITH_BORDERS, TOTAL_BOARD_PIXELS_WITH_BORDERS))
-	draw_rect(fondo_rect, Color.BLACK, true)
+	draw_rect(fondo_rect, Color(0.0, 0.0, 0.0, 0.35), true)
+	draw_rect(fondo_rect, BOARD_P1_COLOR, false, 2.0)
+	
+	var board_rect := Rect2(Vector2.ZERO, Vector2(BOARD_SIZE * TILE_SIZE, BOARD_SIZE * TILE_SIZE))
+	draw_rect(board_rect, Color(1.0, 1.0, 1.0, 0.14), false, 2.0)
+	
 	var letras = ["A", "B", "C", "D", "E", "F", "G", "H"]
 	var numeros = ["8", "7", "6", "5", "4", "3", "2", "1"]
 	var font_size = 18
@@ -488,6 +515,8 @@ func _draw() -> void:
 		draw_string(default_font, pos_izquierda, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
 		var pos_derecha = Vector2(532.0 - (string_size.x / 2.0), centro_y + (string_size.y / 4.0))
 		draw_string(default_font, pos_derecha, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
+	
+	_draw_player_board_markers()
 
 func pause_rank(rank_index: int, duration: float) -> void:
 	paused_ranks[rank_index] = true
@@ -650,3 +679,53 @@ func attach_rider_to_rank(rider_node: Node2D, row: int, captured_king: bool = fa
 		rider_node.is_riding_rank = true
 	if "direction" in rider_node:
 		rider_node.direction = rank_dir
+
+func _draw_player_board_markers() -> void:
+	for player in get_tree().get_nodes_in_group("players"):
+		if not is_instance_valid(player) or player.is_queued_for_deletion():
+			continue
+		if player.get_parent() != self:
+			continue
+		var is_p1: bool = player.is_player_one if "is_player_one" in player else (not player.is_white if "is_white" in player else true)
+		var id_color: Color = BOARD_P1_COLOR if is_p1 else BOARD_P2_COLOR
+		var tile_top_left := Vector2(
+			floor(player.position.x / TILE_SIZE) * TILE_SIZE,
+			floor(player.position.y / TILE_SIZE) * TILE_SIZE
+		)
+		var tile_rect := Rect2(tile_top_left + Vector2(2.0, 2.0), Vector2(TILE_SIZE - 4.0, TILE_SIZE - 4.0))
+		draw_rect(tile_rect, id_color, false, 2.0)
+
+func _ensure_board_above_wood_background() -> void:
+	var is_primary_board := (name == "Board2D_1")
+	visible = is_primary_board
+	if is_primary_board:
+		z_index = 2
+	
+	var root_scene := get_tree().current_scene
+	if root_scene == null:
+		return
+	
+	var old_bg := root_scene.get_node_or_null("Background") as CanvasItem
+	if is_instance_valid(old_bg):
+		old_bg.visible = false
+	
+	var wood_rect := root_scene.find_child("WoodBackground", true, false) as TextureRect
+	if is_instance_valid(wood_rect):
+		var bg_layer := root_scene.get_node_or_null("WoodBackgroundLayer") as CanvasLayer
+		if bg_layer == null:
+			bg_layer = CanvasLayer.new()
+			bg_layer.name = "WoodBackgroundLayer"
+			bg_layer.layer = -1
+			root_scene.add_child(bg_layer)
+		
+		if wood_rect.get_parent() != bg_layer:
+			var old_parent := wood_rect.get_parent()
+			if old_parent != null:
+				old_parent.remove_child(wood_rect)
+			bg_layer.add_child(wood_rect)
+		
+		wood_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		wood_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wood_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		wood_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wood_rect.visible = true

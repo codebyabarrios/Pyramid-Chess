@@ -25,6 +25,8 @@ var piece_sets = {
 		"black_knight": "res://scenes/knight/Black Knight.png",
 		"white_pawn": "res://scenes/pawn/White Pawn.png",
 		"black_pawn": "res://scenes/pawn/Black Pawn.png",
+		"white_rider": "res://scenes/main character/White Rider.png",
+		"black_rider": "res://scenes/main character/Black Rider.png",
 		"white_tile": "res://Game assets/tile_white.png",
 		"black_tile": "res://Game assets/tile_black.png"
 	},
@@ -41,6 +43,8 @@ var piece_sets = {
 		"black_knight": "res://scenes/knight/Black Knight Beige.png",
 		"white_pawn": "res://scenes/pawn/White Pawn Beige.png",
 		"black_pawn": "res://scenes/pawn/Black Pawn Beige.png",
+		"white_rider": "res://scenes/main character/White Rider Beige.png",
+		"black_rider": "res://scenes/main character/Black Rider Beige.png",
 		"white_tile": "res://Game assets/tile_white_beige.png",
 		"black_tile": "res://Game assets/tile_black_beige.png"
 	},
@@ -57,6 +61,8 @@ var piece_sets = {
 		"black_knight": "res://scenes/knight/Black Knight Warhol.png",
 		"white_pawn": "res://scenes/pawn/White Pawn Warhol.png",
 		"black_pawn": "res://scenes/pawn/Black Pawn Warhol.png",
+		"white_rider": "res://scenes/main character/White Rider Warhol.png",
+		"black_rider": "res://scenes/main character/Black Rider Warhol.png",
 		"white_tile": "res://Game assets/tile_white_warhol.png",
 		"black_tile": "res://Game assets/tile_black_warhol.png"
 	},
@@ -73,6 +79,8 @@ var piece_sets = {
 		"black_knight": "res://scenes/knight/Black Knight Retro.png",
 		"white_pawn": "res://scenes/pawn/White Pawn Retro.png",
 		"black_pawn": "res://scenes/pawn/Black Pawn Retro.png",
+		"white_rider": "res://scenes/main character/White Rider Retro.png",
+		"black_rider": "res://scenes/main character/Black Rider Retro.png",
 		"white_tile": "res://Game assets/tile_white_retro.png",
 		"black_tile": "res://Game assets/tile_black_retro.png"
 	}

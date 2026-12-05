@@ -33,14 +33,21 @@ var has_finished: bool = false
 var _broken_heart_texture: Texture2D = null
 var _critical_pulse_tween: Tween = null
 
+const P1_ACCENT_COLOR := Color("#38bdf8")
+const P2_ACCENT_COLOR := Color("#fb7185")
+
+var _stun_indicator_label: Label = null
+var _stun_blink_timer: float = 0.0
+
 func _ready() -> void:
 	$Area2D.area_entered.connect(_on_area_entered)
 	add_to_group("players")
-	
+	_setup_stun_indicator()
+
 	if Global.is_dark_mode_active:
 		my_lantern = PointLight2D.new()
 		my_lantern.energy = 1.2
-		my_lantern.blend_mode = Light2D.BLEND_MODE_MIX 
+		my_lantern.blend_mode = Light2D.BLEND_MODE_MIX
 		var grad = Gradient.new()
 		grad.colors = PackedColorArray([Color(1.0, 0.85, 0.5, 1.0), Color(0.9, 0.55, 0.15, 0.8), Color(0.7, 0.3, 0.05, 0.35), Color(0.0, 0.0, 0.0, 0.0)])
 		grad.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
@@ -49,17 +56,26 @@ func _ready() -> void:
 		tex.fill = GradientTexture2D.FILL_RADIAL
 		tex.fill_from = Vector2(0.5, 0.5)
 		tex.fill_to = Vector2(1.0, 0.5)
-		tex.width = 280  
-		tex.height = 280 
+		tex.width = 280
+		tex.height = 280
 		my_lantern.texture = tex
-		my_lantern.z_index = -1 
+		my_lantern.z_index = -1
 		add_child(my_lantern)
 		my_lantern.enabled = false
 
-func set_side(white: bool, texture_path: String):
+func set_side(white: bool, texture_path: String = ""):
 	is_white = white
 	is_player_one = !white
-	$Sprite2D.texture = load(texture_path)
+	var path_to_use := texture_path
+	if path_to_use == "":
+		var set_key := String(Global.current_set_name).strip_edges().to_lower()
+		var active_set: Dictionary = Global.piece_sets[set_key] if Global.piece_sets.has(set_key) else Global.piece_sets["comun"]
+		var rider_key := "white_rider" if white else "black_rider"
+		if active_set.has(rider_key):
+			path_to_use = active_set[rider_key]
+	if path_to_use != "" and ResourceLoader.exists(path_to_use) and has_node("Sprite2D"):
+		$Sprite2D.texture = load(path_to_use)
+	_setup_stun_indicator()
 
 func _get_rank_dir_for_row(row_y: int, board_node: Node) -> int:
 	if row_y == 0:
@@ -71,12 +87,18 @@ func _get_rank_dir_for_row(row_y: int, board_node: Node) -> int:
 	return -1 if (row_y % 2 != 0) else 1
 
 func _process(delta):
+	_update_stun_indicator(delta)
+
 	if has_finished or is_frozen:
 		return
-		
+
 	var rider_color = "white" if is_white else "black"
 	Gamemanager.apply_idle_drain(rider_color, delta)
-	
+
+	if is_riding_rank and direction != 0 and Gamemanager.active_game and not Gamemanager.is_game_over_triggered:
+		if Gamemanager.has_method("notify_rider_moved"):
+			Gamemanager.notify_rider_moved(rider_color)
+
 	if my_lantern:
 		my_lantern.enabled = Gamemanager.is_board_dark
 		if my_lantern.enabled:
@@ -84,14 +106,14 @@ func _process(delta):
 			var flicker = (sin(time_ms * 0.01) * 0.04) + (cos(time_ms * 0.02) * 0.02)
 			my_lantern.energy = 1.2 + flicker
 			my_lantern.texture_scale = 1.0 + (flicker * 0.4)
-	
+
 	if not Gamemanager.can_rider_move(rider_color):
 		buffered_move_direction = Vector2.ZERO
 		is_waiting_for_input = false
 		return
-		
+
 	var key_pressed_this_frame = false
-	
+
 	if is_player_one:
 		if Input.is_action_just_pressed("p1_right"): buffered_move_direction.x = 1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p1_left"): buffered_move_direction.x = -1; key_pressed_this_frame = true
@@ -100,11 +122,11 @@ func _process(delta):
 		if Input.is_action_just_pressed("p2_right"): buffered_move_direction.x = 1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p2_left"): buffered_move_direction.x = -1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p2_up"): buffered_move_direction.y = -1; key_pressed_this_frame = true
-	
+
 	if key_pressed_this_frame and not is_waiting_for_input:
 		is_waiting_for_input = true
 		input_buffer_timer = 0.0
-	
+
 	if is_waiting_for_input:
 		input_buffer_timer += delta
 		if input_buffer_timer >= INPUT_BUFFER_DELAY:
@@ -113,26 +135,26 @@ func _process(delta):
 				var board_node = get_parent()
 				var new_pos_x = position.x + (buffered_move_direction.x * TILE_SIZE)
 				var new_pos_y = position.y + (buffered_move_direction.y * TILE_SIZE)
-				
+
 				var min_limit_x = 0
 				var max_limit_x = 8 * TILE_SIZE
 				var min_limit_y = 0
 				var max_limit_y = 8 * TILE_SIZE
 				var is_border_jump = false
-				
+
 				if new_pos_x > max_limit_x:
 					new_pos_x = (0 * TILE_SIZE) + (TILE_SIZE / 2)
 					is_border_jump = true
 				elif new_pos_x < min_limit_x:
 					new_pos_x = (7 * TILE_SIZE) + (TILE_SIZE / 2)
 					is_border_jump = true
-				
+
 				var allowed_movement = true
 				var real_target_global_pos = global_position + (buffered_move_direction * TILE_SIZE * global_scale.x)
 				if is_border_jump:
 					var local_displacement = Vector2(new_pos_x, new_pos_y) - position
 					real_target_global_pos = global_position + (local_displacement * global_scale)
-				
+
 				if buffered_move_direction.y == 0 and buffered_move_direction.x != 0:
 					if board_node:
 						for child in board_node.get_children():
@@ -142,38 +164,38 @@ func _process(delta):
 										if child.type_piece != "lightbulb" and child.type_piece != "portal":
 											allowed_movement = false
 											break
-				
+
 				var all_main_characters = get_tree().get_nodes_in_group("players")
 				for player in all_main_characters:
 					if player != self:
 						if abs(player.global_position.x - real_target_global_pos.x) < (5 * global_scale.x) and abs(player.global_position.y - real_target_global_pos.y) < (5 * global_scale.y):
 							allowed_movement = false
 							break
-				
+
 				if allowed_movement:
 					if new_pos_y > min_limit_y and new_pos_y < max_limit_y:
 						Gamemanager.consume_movement_energy(rider_color)
-						AudioManager.play_jump() 
-						
+						AudioManager.play_jump()
+
 						if board_node and board_node.has_method("remove_rider_from_matrix"):
 							board_node.remove_rider_from_matrix(self)
 						if is_border_jump:
 							$Area2D.monitoring = false
-						
+
 						previous_move_position = position
-						has_captured_this_turn = false 
+						has_captured_this_turn = false
 						position.x = new_pos_x
 						position.y = new_pos_y
 						grid_position = Vector2i(clamp(int(position.x / TILE_SIZE), 0, 7), clamp(int(position.y / TILE_SIZE), 0, 7))
-						
+
 						if is_border_jump:
 							await get_tree().physics_frame
 							$Area2D.monitoring = true
-						
+
 						is_riding_rank = false
 						direction = 0
 						var current_grid_y = clamp(int(position.y / TILE_SIZE), 0, 7)
-						
+
 						if current_grid_y == 0:
 							var spawn_pos = global_position
 							if is_inside_tree():
@@ -214,15 +236,14 @@ func _process(delta):
 									if abs(child.position.y - position.y) < 10.0:
 										has_pieces_in_rank = true
 										break
-							
+
 							if has_pieces_in_rank:
 								is_riding_rank = true
 								direction = _get_rank_dir_for_row(current_grid_y, board_node)
-					
+
 					buffered_move_direction = Vector2.ZERO
 				else:
 					buffered_move_direction = Vector2.ZERO
-	
 
 func _on_area_entered(touched_area: Area2D) -> void:
 	if "has_finished" in self and has_finished:
@@ -593,7 +614,7 @@ func _get_or_create_broken_heart_texture() -> Texture2D:
 				img.set_pixel(target_x, py, fill_color)
 	
 	for py in range(1, size - 1):
-		for px in range(1, size -1):
+		for px in range(1, size - 1):
 			if img.get_pixel(px, py).a == 0.0:
 				var near_heart := (
 					img.get_pixel(px - 1, py).a > 0.0
@@ -624,3 +645,51 @@ func spawn_broken_heart() -> void:
 	t.tween_property(broken, "position:y", broken.position.y - 20.0, 0.6)
 	t.tween_property(broken, "modulate:a", 0.0, 0.6)
 	t.chain().tween_callback(broken.queue_free)
+
+func get_player_identity_color() -> Color:
+	return P1_ACCENT_COLOR if is_player_one else P2_ACCENT_COLOR
+
+func _setup_stun_indicator() -> void:
+	if _stun_indicator_label != null and is_instance_valid(_stun_indicator_label):
+		return
+	var lbl := Label.new()
+	lbl.name = "StunIndicator"
+	lbl.text = "✦ STUN ✦"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.z_index = 60
+	lbl.position = Vector2(-42, -46)
+	lbl.custom_minimum_size = Vector2(84, 18)
+	lbl.visible = false
+	
+	var settings := LabelSettings.new()
+	if ResourceLoader.exists("res://PressStart2P.ttf"):
+		settings.font = load("res://PressStart2P.ttf")
+	settings.font_size = 10
+	settings.font_color = Color("#ff3b30")
+	settings.outline_size = 3
+	settings.outline_color = Color.BLACK
+	lbl.label_settings = settings
+	
+	add_child(lbl)
+	_stun_indicator_label = lbl
+
+func _update_stun_indicator(delta: float) -> void:
+	if _stun_indicator_label == null or not is_instance_valid(_stun_indicator_label):
+		return
+	
+	var is_stunned_now := false
+	if Global.difficulty == "medium" and not has_finished and not is_frozen:
+		is_stunned_now = Gamemanager.white_is_stunned if is_white else Gamemanager.black_is_stunned
+	
+	_stun_indicator_label.visible = is_stunned_now
+	if not is_stunned_now:
+		_stun_blink_timer = 0.0
+		return
+	
+	_stun_blink_timer += delta * 10.0
+	var blink_alpha := 0.35 + (0.65 * absf(sin(_stun_blink_timer)))
+	var id_color := get_player_identity_color()
+	_stun_indicator_label.modulate = Color(1.0, 1.0, 1.0, blink_alpha)
+	if _stun_indicator_label.label_settings:
+		_stun_indicator_label.label_settings.outline_color = id_color.darkened(0.35)
