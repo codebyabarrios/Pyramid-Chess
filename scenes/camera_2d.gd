@@ -4,6 +4,8 @@ extends Camera2D
 @export var board_focus_pos: Vector2 = Vector2(252.0, 310.0)
 @export var board_zoom: Vector2 = Vector2(1.48, 1.48)
 
+const BANNER_FONT: FontFile = preload("res://PressStart2P.ttf")
+
 func _ready() -> void:
 	limit_left = -1000000
 	limit_top = -1000000
@@ -72,10 +74,8 @@ func _ready() -> void:
 		var round_label = score_interface.find_child("RoundLabel", true, false)
 		if round_label:
 			tween.tween_callback(func():
-				_style_banner_label(round_label, "3 ROUNDS\nBoard resets each round", true)
-				round_label.modulate.a = 0.0
+				_show_banner(round_label, "3 ROUNDS\nBoard resets each round", true, false)
 			)
-			tween.tween_property(round_label, "modulate:a", 1.0, 0.25)
 			tween.tween_interval(2.0)
 			tween.tween_property(round_label, "modulate:a", 0.0, 0.25)
 			
@@ -92,7 +92,7 @@ func _ready() -> void:
 				points_panel.modulate.a = 0.0
 				if "white_mode_label" in score_interface and is_instance_valid(score_interface.white_mode_label):
 					score_interface.white_mode_label.visible = true
-					score_interface.black_mode_label.modulate.a = 0.0
+					score_interface.white_mode_label.modulate.a = 0.0
 				if "black_mode_label" in score_interface and is_instance_valid(score_interface.black_mode_label):
 					score_interface.black_mode_label.visible = true
 					score_interface.black_mode_label.modulate.a = 0.0
@@ -111,44 +111,32 @@ func _ready() -> void:
 
 func _append_round_and_countdown(tween: Tween, round_label: Control, board_index: int) -> void:
 	tween.tween_callback(func():
-		_style_banner_label(round_label, "ROUND %d" % board_index, false)
-		round_label.modulate.a = 0.0
+		_show_banner(round_label, "ROUND %d" % board_index, false, false)
 	)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.2)
 	tween.tween_interval(1.1)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.2)
 	
 	tween.tween_callback(func():
-		if AudioManager.has_method("play_countdown"):
-			AudioManager.play_countdown()
-		_style_banner_label(round_label, "3", false)
-		round_label.modulate.a = 0.0
+		_show_banner(round_label, "3", false, true)
 	)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
 	tween.tween_interval(0.9)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
 	
 	tween.tween_callback(func():
-		_style_banner_label(round_label, "2", false)
-		round_label.modulate.a = 0.0
+		_show_banner(round_label, "2", false, false)
 	)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
 	tween.tween_interval(0.9)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
 	
 	tween.tween_callback(func():
-		_style_banner_label(round_label, "1", false)
-		round_label.modulate.a = 0.0
+		_show_banner(round_label, "1", false, false)
 	)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
 	tween.tween_interval(0.9)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.1)
 	
 	tween.tween_callback(func():
-		_style_banner_label(round_label, "PLAY!", false)
-		round_label.modulate.a = 0.0
+		_show_banner(round_label, "PLAY!", false, false)
 	)
-	tween.tween_property(round_label, "modulate:a", 1.0, 0.1)
 	tween.tween_interval(0.75)
 	tween.tween_property(round_label, "modulate:a", 0.0, 0.2)
 	tween.tween_callback(func():
@@ -409,8 +397,10 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 	var settings: LabelSettings = lbl.label_settings
 	if settings == null:
 		settings = LabelSettings.new()
-		settings.font = load("res://PressStart2P.ttf")
+		settings.font = BANNER_FONT
 		lbl.label_settings = settings
+	elif settings.font == null:
+		settings.font = BANNER_FONT
 
 	settings.font_size = 15 if is_long_intro else 26
 	settings.font_color = Color.BLACK
@@ -425,3 +415,17 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 		(vp_size.y - min_sz.y) * 0.5
 	)
 	lbl.visible = true
+
+func _trigger_banner(round_label: Control, text_val: String, is_long_intro: bool, pitch: float = 1.0) -> void:
+	_style_banner_label(round_label, text_val, is_long_intro)
+	round_label.modulate.a = 1.0
+	if AudioManager.has_method("play_banner_cue"):
+		AudioManager.play_banner_cue(pitch)
+	elif AudioManager.has_method("play_countdown"):
+		AudioManager.play_countdown()
+
+func _show_banner(round_label: Control, text_val: String, is_long_intro: bool, trigger_countdown_sound: bool = false) -> void:
+	_style_banner_label(round_label, text_val, is_long_intro)
+	round_label.modulate.a = 1.0
+	if trigger_countdown_sound and AudioManager.has_method("start_countdown_audio"):
+		AudioManager.start_countdown_audio()

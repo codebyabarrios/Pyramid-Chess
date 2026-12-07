@@ -153,6 +153,14 @@ func _process(delta: float) -> void:
 		white_mode_label = null
 	if not is_instance_valid(black_mode_label):
 		black_mode_label = null
+	if not is_instance_valid(white_energy_bar):
+		white_energy_bar = null
+	if not is_instance_valid(black_energy_bar):
+		black_energy_bar = null
+	if not is_instance_valid(white_stun_bar_label):
+		white_stun_bar_label = null
+	if not is_instance_valid(black_stun_bar_label):
+		black_stun_bar_label = null
 
 	_update_single_energy_visual("white", white_energy_bar, white_mode_label, white_stun_bar_label, smooth_white_energy, Gamemanager.white_energy, Gamemanager.white_is_frenzy, Gamemanager.white_is_stunned, w_moving, _white_bar_base_pos)
 	_update_single_energy_visual("black", black_energy_bar, black_mode_label, black_stun_bar_label, smooth_black_energy, Gamemanager.black_energy, Gamemanager.black_is_frenzy, Gamemanager.black_is_stunned, b_moving, _black_bar_base_pos)

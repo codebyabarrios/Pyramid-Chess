@@ -25,6 +25,9 @@ var sfx_players: Array = []
 var music_muted: bool = false
 var sfx_muted: bool = false
 
+var sfx_banner_cue = preload("res://audio/Countdown.mp3")
+var countdown_player := AudioStreamPlayer.new()
+
 func _ready():
 	self.process_mode = Node.PROCESS_MODE_ALWAYS 
 	music_player.bus = "Master"
@@ -38,6 +41,8 @@ func _ready():
 	
 	heartbeat_player.bus = "Master"
 	add_child(heartbeat_player)
+	
+	_setup_countdown_player()
 
 func set_music_enabled(enabled: bool):
 	music_muted = not enabled
@@ -57,10 +62,13 @@ func set_sfx_enabled(enabled: bool):
 			p.stop()
 		heartbeat_player.volume_db = -80.0
 		heartbeat_player.stop()
+		countdown_player.volume_db = -80.0
+		countdown_player.stop()
 	else:
 		for p in sfx_players:
 			p.volume_db = 0.0
 		heartbeat_player.volume_db = 0.0
+		countdown_player.volume_db = 0.0
 
 func play_music(music_stream):
 	if music_stream == null: 
@@ -158,3 +166,34 @@ func get_critical_duration() -> float:
 	if stream != null and stream.get_length() > 0.0:
 		return stream.get_length()
 	return 0.6
+
+func _setup_countdown_player() -> void:
+	countdown_player.bus = "Master"
+	countdown_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	countdown_player.stream = music_countdown
+	add_child(countdown_player)
+
+func play_banner_cue(pitch: float = 1.0) -> void:
+	if sfx_muted:
+		return
+	var stream: AudioStream = null
+	if sfx_banner_cue is AudioStream:
+		stream = sfx_banner_cue
+	elif sfx_banner_cue is String:
+		stream = load(sfx_banner_cue)
+	if stream == null:
+		return
+	countdown_player.stream = stream
+	countdown_player.pitch_scale = pitch
+	countdown_player.volume_db = 0.0
+	countdown_player.stop()
+	countdown_player.play()
+
+func start_countdown_audio() -> void:
+	if sfx_muted or music_countdown == null:
+		return
+	countdown_player.stream = music_countdown
+	countdown_player.pitch_scale = 1.0
+	countdown_player.volume_db = 0.0
+	if not countdown_player.playing:
+		countdown_player.play()
