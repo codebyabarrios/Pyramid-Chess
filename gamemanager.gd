@@ -35,7 +35,9 @@ var white_is_moving: bool = false
 var black_is_moving: bool = false
 var _white_move_grace_timer: float = 0.0
 var _black_move_grace_timer: float = 0.0
+
 const MOVE_ACTIVE_GRACE: float = 0.25
+const DARK_MODULATE_COLOR := Color(0.0, 0.0, 0.0, 1.0)
 
 var white_time_left: float:
 	get: return _tiempo_real_blancas
@@ -68,6 +70,13 @@ var is_board_dark: bool = false
 var dark_event_timer: float = 0.0
 var hard_bulbs_spawned: int = 0
 var next_event_threshold: float = 0.0
+
+const PERIODIC_BLACKOUT_INTERVAL: float = 28.0
+var periodic_dark_timer: float = 0.0
+const LIGHT_TRANSITION_DURATION: float = 3.2
+const INITIAL_DARKOUT_DELAY: float = 3.5
+var initial_darkout_timer: float = 0.0
+var _initial_darkout_started: bool = false
 
 func _ready() -> void:
 	if get_parent() != get_tree().root:
@@ -112,9 +121,8 @@ func _record_round_stats() -> void:
 	total_points_p2 += black_points
 
 func _process(delta: float) -> void:
-	if active_game and not _dark_mode_setup_done:
+	if active_game and not _dark_mode_setup_done and _get_main_board() != null:
 		_setup_dark_mode()
-		_dark_mode_setup_done = true
 	
 	_process_dark_mode(delta)
 	
@@ -563,6 +571,13 @@ func reset_game() -> void:
 	_timer_acumulador = 0.0
 	_training_music_started = false
 	_dark_mode_setup_done = false
+	is_board_dark = false
+	dark_event_timer = 0.0
+	hard_bulbs_spawned = 0
+	next_event_threshold = 0.0
+	if current_darkness != null and is_instance_valid(current_darkness):
+		current_darkness.queue_free()
+	current_darkness = null
 
 func _reset_energy_by_difficulty():
 	white_is_frenzy = false
@@ -632,37 +647,65 @@ func format_points(points: float) -> String:
 	return "%.1f" % reduced_value + suffixes[index_suffix]
 
 func _setup_dark_mode():
-	if not Global.is_dark_mode_active:
+	var current_board_node = _get_main_board()
+	if not current_board_node:
 		return
 	
-	var current_board_node = _get_main_board()
-	if current_board_node:
+	_dark_mode_setup_done = true
+	periodic_dark_timer = 0.0
+	initial_darkout_timer = 0.0
+	_initial_darkout_started = false
+	
+	var s_ui := get_tree().current_scene.find_child("ScoreInterface", true, false) if get_tree().current_scene else null
+	
+	if not Global.is_dark_mode_active:
 		if current_darkness != null and is_instance_valid(current_darkness):
-			current_darkness.queue_free()
-		current_darkness = CanvasModulate.new()
-		current_board_node.add_child(current_darkness)
+			current_darkness.color = Color.WHITE
+		is_board_dark = false
+		if s_ui and s_ui.has_method("set_dark_mode_status"):
+			s_ui.set_dark_mode_status(false)
+		return
+	
+	if current_darkness != null and is_instance_valid(current_darkness):
+		current_darkness.queue_free()
+	current_darkness = CanvasModulate.new()
+	current_darkness.name = "DarkModeModulate"
+	current_board_node.add_child(current_darkness)
+	current_darkness.color = Color.WHITE
 	
 	is_board_dark = false
 	dark_event_timer = 0.0
 	hard_bulbs_spawned = 0
 	
+	if s_ui and s_ui.has_method("set_dark_mode_status"):
+		s_ui.set_dark_mode_status(true)
+	
 	if Global.difficulty == "hard":
-		is_board_dark = true
-		if current_darkness:
-			current_darkness.color = Color("#050510")
 		next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.25, 0.40)
 	elif Global.difficulty == "medium":
-		if current_darkness:
-			current_darkness.color = Color.WHITE
-		next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.05, 0.15)
+		next_event_threshold = randf_range(5.0, 8.0)
 	else:
-		if current_darkness:
-			current_darkness.color = Color.WHITE
-		next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.10, 0.20)
+		next_event_threshold = randf_range(6.0, 9.0)
 
 func _process_dark_mode(delta: float):
 	if not Global.is_dark_mode_active or not active_game or is_game_over_triggered:
 		return
+	
+	if not _initial_darkout_started:
+		initial_darkout_timer += delta
+		if initial_darkout_timer >= INITIAL_DARKOUT_DELAY:
+			_initial_darkout_started = true
+			_fade_board_to_darkness()
+		return
+	
+	if not is_board_dark:
+		periodic_dark_timer += delta
+		if periodic_dark_timer >= PERIODIC_BLACKOUT_INTERVAL:
+			periodic_dark_timer = 0.0
+			_fade_board_to_darkness()
+			return
+	else:
+		periodic_dark_timer = 0.0
 	
 	if get_tree().get_nodes_in_group("lightbulbs").size() > 0:
 		return
@@ -673,18 +716,19 @@ func _process_dark_mode(delta: float):
 		
 		match Global.difficulty:
 			"easy":
-				next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.15, 0.25)
 				if not is_board_dark:
+					next_event_threshold = randf_range(7.0, 10.5)
 					_spawn_lightbulb(false, true)
 				else:
+					next_event_threshold = randf_range(6.0, 9.0)
 					_spawn_lightbulb(true, true)
 			"medium":
 				if not is_board_dark:
-					_fade_board_to_darkness()
-					next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.10, 0.20)
+					next_event_threshold = randf_range(6.5, 10.0)
+					_spawn_lightbulb(false, false)
 				else:
+					next_event_threshold = randf_range(5.0, 8.0)
 					_spawn_lightbulb(true, false)
-					next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.10, 0.25)
 			"hard":
 				if hard_bulbs_spawned < 2:
 					next_event_threshold = tiempo_inicial_seleccionado * randf_range(0.30, 0.45)
@@ -692,26 +736,53 @@ func _process_dark_mode(delta: float):
 					hard_bulbs_spawned += 1
 
 func _fade_board_to_darkness():
-	_spawn_floating_text("POWER FAILING...", Color.RED, "black")
+	periodic_dark_timer = 0.0
+	_spawn_floating_text("LIGHTS OUT...", Color("#ff4d4d"), "black")
 	is_board_dark = true
+	
+	var s_ui := get_tree().current_scene.find_child("ScoreInterface", true, false) if get_tree().current_scene else null
+	if s_ui and s_ui.has_method("set_dark_mode_status"):
+		s_ui.set_dark_mode_status(true)
 	
 	if current_darkness:
 		var tween = create_tween()
-		tween.tween_property(current_darkness, "color", Color("#050510"), 5.0)
+		tween.tween_property(current_darkness, "color", DARK_MODULATE_COLOR, LIGHT_TRANSITION_DURATION)
 
 func _spawn_lightbulb(on: bool, moving: bool):
 	var board_node = _get_main_board()
 	if not board_node:
 		return
 	
-	var free_spots = []
-	for x in range(8):
-		for y in range(8):
-			if "board" in board_node and board_node.board[y][x] == null:
-				free_spots.append(Vector2i(x, y))
+	var free_spots: Array[Vector2i] = []
+	for row in range(1, 7):
+		var row_spots: Array[Vector2i] = []
+		var row_has_piece := false
+		for col in range(8):
+			var has_piece := false
+			if "board" in board_node and row < board_node.board.size() and col < board_node.board[row].size():
+				has_piece = (board_node.board[row][col] != null)
+			if has_piece:
+				row_has_piece = true
+				continue
+			
+			var has_portal := false
+			if board_node.has_method("_has_portal_at_cell"):
+				has_portal = board_node._has_portal_at_cell(col, row)
+			
+			var has_bulb := false
+			if board_node.has_method("_has_lightbulb_at_cell"):
+				has_bulb = board_node._has_lightbulb_at_cell(col, row)
+			
+			if not has_portal and not has_bulb:
+				row_spots.append(Vector2i(col, row))
+		
+		if not row_has_piece and not row_spots.is_empty():
+			free_spots.append_array(row_spots)
+		elif not row_spots.is_empty():
+			free_spots.append_array(row_spots)
 	
 	if free_spots.size() > 0:
-		var pos = free_spots[randi() % free_spots.size()]
+		var pos: Vector2i = free_spots[randi() % free_spots.size()]
 		var bulb = Lightbulb.new()
 		bulb.is_on = on
 		bulb.is_moving = moving
@@ -723,24 +794,40 @@ func _spawn_lightbulb(on: bool, moving: bool):
 func eat_lightbulb(was_on: bool):
 	AudioManager.play_slash()
 	var tween = create_tween()
+	var s_ui := get_tree().current_scene.find_child("ScoreInterface", true, false) if get_tree().current_scene else null
 	
 	if was_on:
-		_spawn_floating_text("LIGHT RESTORED!", Color.YELLOW, "white")
+		periodic_dark_timer = 0.0
+		dark_event_timer = 0.0
+		next_event_threshold = randf_range(6.5, 10.0)
+		_spawn_floating_text("LIGHT RESTORED!", Color("#ffaa22"), "white")
 		is_board_dark = false
+		if s_ui and s_ui.has_method("set_dark_mode_status"):
+			s_ui.set_dark_mode_status(false)
 		
 		if current_darkness:
-			tween.tween_property(current_darkness, "color", Color.WHITE, 1.0)
+			tween.tween_property(current_darkness, "color", Color.WHITE, LIGHT_TRANSITION_DURATION)
 			
 		if Global.difficulty == "hard":
 			tween.tween_interval(5.0)
 			if current_darkness:
-				tween.tween_property(current_darkness, "color", Color("#050510"), 2.0)
-			tween.tween_callback(func(): is_board_dark = true)
+				tween.tween_property(current_darkness, "color", DARK_MODULATE_COLOR, LIGHT_TRANSITION_DURATION)
+			tween.tween_callback(func():
+				is_board_dark = true
+				periodic_dark_timer = 0.0
+				if s_ui and s_ui.has_method("set_dark_mode_status"):
+					s_ui.set_dark_mode_status(true)
+			)
 	else:
-		_spawn_floating_text("BLACKOUT!", Color.PURPLE, "black")
+		periodic_dark_timer = 0.0
+		dark_event_timer = 0.0
+		next_event_threshold = randf_range(5.0, 8.0)
+		_spawn_floating_text("TRAP! BLACKOUT!", Color("#ff3b1f"), "black")
 		is_board_dark = true
+		if s_ui and s_ui.has_method("set_dark_mode_status"):
+			s_ui.set_dark_mode_status(true)
 		if current_darkness:
-			tween.tween_property(current_darkness, "color", Color("#050510"), 1.0)
+			tween.tween_property(current_darkness, "color", DARK_MODULATE_COLOR, LIGHT_TRANSITION_DURATION)
 
 func _handle_player_damage(rider_color: String) -> void:
 	var remaining: int = 0

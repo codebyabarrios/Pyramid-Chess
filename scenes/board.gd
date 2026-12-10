@@ -113,11 +113,10 @@ func reset_for_new_round() -> void:
 				add_child(rider)
 			if "has_finished" in rider: rider.has_finished = false
 			if "is_frozen" in rider: rider.is_frozen = false
-			if "is_riding_rank" in rider: rider.is_riding_rank = false
-			if "direction" in rider: rider.direction = 0
+			if "is_riding_rank" in rider: rider.direction = 0
 			if "buffered_move_direction" in rider: rider.buffered_move_direction = Vector2.ZERO
 			if "is_waiting_for_input" in rider: rider.is_waiting_for_input = false
-			if "input_buffer_tiner" in rider: rider.nput_buffer_timer = 0.0
+			if "input_buffer_timer" in rider: rider.input_buffer_timer = 0.0
 			if "is_white" in rider and rider.has_method("set_side"):
 				rider.set_side(rider.is_white, _get_rider_tex_for_side(rider.is_white, active_set))
 			receive_rider(rider)
@@ -306,7 +305,7 @@ func _has_blocking_rider_at_cell(col: int, row: int, mover_node: Node) -> bool:
 	return false
 
 func _is_cell_blocked_for_mover(mover_node: Node, col: int, row: int) -> bool:
-	return _has_portal_at_cell(col, row) or _has_blocking_rider_at_cell(col, row, mover_node)
+	return _has_portal_at_cell(col, row) or _has_lightbulb_at_cell(col, row) or _has_blocking_rider_at_cell(col, row, mover_node)
 
 func _step_horizontal_movement() -> void:
 	var movers: Array = []
@@ -316,12 +315,17 @@ func _step_horizontal_movement() -> void:
 			var finished: bool = player.has_finished if "has_finished" in player else false
 			if not finished and "is_riding_rank" in player and player.is_riding_rank:
 				var cell_y := _pos_to_grid(player.position).y
+				if paused_ranks.has(cell_y) and paused_ranks[cell_y]:
+					continue
 				if cell_y != KING_ROW and "direction" in player and player.direction != 0 and not movers.has(player):
 					movers.append(player)
 	
 	for child in get_children():
 		if is_instance_valid(child) and not child.is_queued_for_deletion():
 			if "type_piece" in child and not child.is_in_group("players"):
+				var child_y := _pos_to_grid(child.position).y
+				if paused_ranks.has(child_y) and paused_ranks[child_y]:
+					continue
 				if "direction" in child and child.direction != 0 and not movers.has(child):
 					movers.append(child)
 	
@@ -373,31 +377,11 @@ func _step_horizontal_movement() -> void:
 		else:
 			board[new_cell.y][new_cell.x] = mover
 
-func _process(delta):
-	if not is_movement_active or not _is_current_round_board():
+func _process(delta: float) -> void:
+	if get_tree().paused or not Gamemanager.active_game or Gamemanager.is_game_over_triggered:
 		return
-
-	if is_movement_active and Gamemanager.active_game:
-		var all_riders = get_tree().get_nodes_in_group("players")
-		for rider in all_riders:
-			if is_instance_valid(rider):
-				if "is_white" in rider and rider.is_white and Gamemanager.white_clock_active:
-					Gamemanager.white_time_left -= delta
-					if Gamemanager.white_time_left <= 0:
-						Gamemanager.white_time_left = 0.0
-						Gamemanager.white_clock_active = false
-				elif "is_white" in rider and not rider.is_white and Gamemanager.black_clock_active:
-					Gamemanager.black_time_left -= delta
-					if Gamemanager.black_time_left <= 0:
-						Gamemanager.black_time_left = 0.0
-						Gamemanager.black_clock_active = false
-
-		if not Gamemanager.white_clock_active and not Gamemanager.black_clock_active:
-			Gamemanager.active_game = false
-			_trigger_global_game_over()
-
+	
 	movement_timer += delta
-
 	if movement_timer >= STEP_DELAY:
 		movement_timer = 0.0
 		_step_horizontal_movement()
@@ -484,7 +468,7 @@ func _adapt_to_viewport() -> void:
 func _draw() -> void:
 	var fondo_rect = Rect2(Vector2(-BORDER_OFFSET, -BORDER_OFFSET), Vector2(TOTAL_BOARD_PIXELS_WITH_BORDERS, TOTAL_BOARD_PIXELS_WITH_BORDERS))
 	draw_rect(fondo_rect, Color(0.0, 0.0, 0.0, 0.35), true)
-	draw_rect(fondo_rect, BOARD_P1_COLOR, false, 2.0)
+	draw_rect(fondo_rect, Color.BLACK, false, 2.0)
 	
 	var board_rect := Rect2(Vector2.ZERO, Vector2(BOARD_SIZE * TILE_SIZE, BOARD_SIZE * TILE_SIZE))
 	draw_rect(board_rect, Color(1.0, 1.0, 1.0, 0.14), false, 2.0)
@@ -562,64 +546,72 @@ func _setup_portal_timer():
 func _on_portal_spawn_tick():
 	if not _is_current_round_board():
 		return
-
+	
 	for i in range(active_portals.size() - 1, -1, -1):
-		if not is_instance_valid(active_portals[i]): active_portals.remove_at(i)
-
-	if active_portals.size() < 6:
-		var pairs_to_spawn = 1 if randf() > 0.5 else 2
-		for i in range(pairs_to_spawn):
-			if active_portals.size() >= 6: break
-			_spawn_single_portal_pair()
+		if not is_instance_valid(active_portals[i]) or active_portals[i].is_queued_for_deletion():
+			active_portals.remove_at(i)
+	
+	if active_portals.size() < 4:
+		_spawn_single_portal_pair()
 	portal_spawn_timer.start(randf_range(5.0, 12.0))
 
 func _spawn_single_portal_pair():
+	for i in range(active_portals.size() - 1, -1, -1):
+		if not is_instance_valid(active_portals[i]) or active_portals[i].is_queued_for_deletion():
+			active_portals.remove_at(i)
+	
+	if active_portals.size() >= 4:
+		return
+	
 	var valid_tiles = []
 	for r in range(1, 7):
 		for c in range(8):
 			if _is_tile_empty(c, r):
 				valid_tiles.append(Vector2i(c, r))
-
-	if valid_tiles.size() < 2: return
-
+	
+	if valid_tiles.size() < 2:
+		return
+	
 	var active_colors = []
 	for p in active_portals:
-		if is_instance_valid(p) and "galaxy_color" in p and not p.galaxy_color in active_colors:
+		if is_instance_valid(p) and not p.is_queued_for_deletion() and "galaxy_color" in p and not p.galaxy_color in active_colors:
 			active_colors.append(p.galaxy_color)
-
-	var all_colors = [Color.RED, Color.CYAN, Color.PURPLE]
-	var available_colors = []
+	
+	var all_colors: Array[Color] = _get_portal_palette_for_active_set()
+	var available_colors: Array[Color] = []
 	for c in all_colors:
-		if not c in active_colors: available_colors.append(c)
-
-	if available_colors.is_empty(): return
-
+		if not c in active_colors:
+			available_colors.append(c)
+	
+	if available_colors.is_empty():
+		return
+	
 	valid_tiles.shuffle()
 	var source_grid = valid_tiles.pop_back()
 	var target_grid = valid_tiles.pop_back()
-
-	var pair_color = available_colors[randi() % available_colors.size()]
+	
+	var pair_color: Color = available_colors[randi() % available_colors.size()]
 	var cycle_time = 8 * STEP_DELAY
 	var lifetime = cycle_time * randi_range(3, 5)
-
+	
 	var entry_portal = PortalScript.new()
 	entry_portal.galaxy_color = pair_color
 	entry_portal.position = Vector2(source_grid.x * 64 + 32.0, source_grid.y * 64.0 + 32.0)
 	entry_portal.grid_position = source_grid
-
+	
 	var exit_portal = PortalScript.new()
 	exit_portal.galaxy_color = pair_color
 	exit_portal.position = Vector2(target_grid.x * 64.0 + 32.0, target_grid.y * 64.0 + 32.0)
 	exit_portal.grid_position = target_grid
-
+	
 	entry_portal.destination = exit_portal
 	exit_portal.destination = entry_portal
-
+	
 	add_child(entry_portal)
 	add_child(exit_portal)
 	active_portals.append(entry_portal)
 	active_portals.append(exit_portal)
-
+	
 	entry_portal.set_lifetime(lifetime)
 	exit_portal.set_lifetime(lifetime)
 
@@ -729,3 +721,67 @@ func _ensure_board_above_wood_background() -> void:
 		wood_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		wood_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		wood_rect.visible = true
+
+func _has_lightbulb_at_cell(col: int, row: int) -> bool:
+	var target_cell := Vector2i(wrapi(col, 0, BOARD_SIZE), clampi(row, 0, BOARD_SIZE - 1))
+	for bulb in get_tree().get_nodes_in_group("lightbulbs"):
+		if not is_instance_valid(bulb) or bulb.is_queued_for_deletion():
+			continue
+		if bulb.get_parent() != self:
+			continue
+		if bulb.get("_is_despawning") == true:
+			continue
+		var bulb_cell: Vector2i = bulb.grid_position if "grid_position" in bulb else _pos_to_grid(bulb.position)
+		if bulb_cell == target_cell:
+			return true
+	return false
+
+func _get_portal_palette_for_active_set() -> Array[Color]:
+	var set_key := String(Global.current_set_name).strip_edges().to_lower()
+	set_key = set_key.replace("btn_set_", "").replace("btn set ", "").replace("set_", "").replace("set ", "").strip_edges()
+
+	match set_key:
+		"bw", "b&w", "b_w", "comun", "clasico", "clásico":
+			return [
+				Color("#c9c5be"),
+				Color("#4e4c49")
+			]
+		"warhol":
+			return [
+				Color("#d66096"),
+				Color("#496ec2")
+			]
+		"beige":
+			return [
+				Color("#d4be79"),
+				Color("#8c5e50")
+			]
+		"retro":
+			return [
+				Color("#98c2d6"),
+				Color("#3b5270")
+			]
+		_:
+			var active_set := _get_active_set_dict()
+			var has_purple_tiles := active_set.has("black_tile") and "purple" in String(active_set["black_tile"]).to_lower()
+			var has_red_tiles := active_set.has("black_tile") and ("red" in String(active_set["black_tile"]).to_lower() or "terrac" in String(active_set["black_tile"]).to_lower())
+			var has_malva_tiles := active_set.has("white_tile") and ("malva" in String(active_set["white_tile"]).to_lower() or "lila" in String(active_set["white_tile"]).to_lower())
+			if has_malva_tiles:
+				return [
+					Color("#98c2d6"),
+					Color("#3b5270")
+				]
+			if has_purple_tiles:
+				return [
+					Color("#d66096"),
+					Color("#496ec2")
+				]
+			if has_red_tiles:
+				return [
+					Color("#d4be79"),
+					Color("#8c5e50")
+				]
+			return [
+				Color("#c9c5be"),
+				Color("#4e4c49")
+			]

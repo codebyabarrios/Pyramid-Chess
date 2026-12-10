@@ -11,7 +11,7 @@ func _ready() -> void:
 	limit_top = -1000000
 	limit_right = 1000000
 	limit_bottom = 1000000
-	
+	 
 	make_current()
 	enabled = true
 	anchor_mode = Camera2D.ANCHOR_MODE_DRAG_CENTER
@@ -154,8 +154,6 @@ func _activate_round_gameplay(score_interface: Node, points_panel: Node, board_i
 		points_panel.visible = true
 		points_panel.modulate.a = 1.0
 	
-	Gamemanager.active_game = true
-	
 	if Global.total_players == 1:
 		AudioManager.play_training()
 	else:
@@ -184,7 +182,7 @@ func _activate_round_gameplay(score_interface: Node, points_panel: Node, board_i
 		if "is_movement_active" in board_node:
 			board_node.is_movement_active = true
 		if board_node.has_method("activate_piece_movement"):
-			board_node.activate_piece_movement()
+			board_node.call("activate_piece_movement")
 		board_node.set_process(true)
 	
 	score_interface.set_process(true)

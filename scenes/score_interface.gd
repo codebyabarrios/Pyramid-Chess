@@ -47,6 +47,7 @@ var _shake_clock: float = 0.0
 
 var white_bar_border: Panel = null
 var black_bar_border: Panel = null
+var dark_mode_badge: Label = null
 
 func _ready():
 	self.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -106,6 +107,7 @@ func _ready():
 	_reposition_ui()
 	update_score_labels()
 	update_hearts()
+	_setup_dark_mode_badge()
 	
 	smooth_white_energy = Gamemanager.white_energy
 	smooth_black_energy = Gamemanager.black_energy
@@ -875,3 +877,42 @@ func _apply_side_colors_to_remaining_labels(root: Node, p1_col: Color, p2_col: C
 			var side_col := p1_col if lbl.global_position.x < mid_x else p2_col
 			_set_label_text_color(lbl, side_col)
 		_apply_side_colors_to_remaining_labels(child, p1_col, p2_col)
+
+func _setup_dark_mode_badge() -> void:
+	if not Global.is_dark_mode_active:
+		return
+	if dark_mode_badge != null and is_instance_valid(dark_mode_badge):
+		set_dark_mode_status(false)
+		return
+	dark_mode_badge = Label.new()
+	dark_mode_badge.name = "DarkModeBadge"
+	dark_mode_badge.text = "LIGHTS ON"
+	dark_mode_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var settings := LabelSettings.new()
+	if ResourceLoader.exists("res://PressStart2P.ttf"):
+		settings.font = load("res://PressStart2P.ttf")
+	settings.font_size = 12
+	settings.font_color = Color("#ffd700")
+	settings.outline_size = 3
+	settings.outline_color = Color.BLACK
+	dark_mode_badge.label_settings = settings
+	add_child(dark_mode_badge)
+	dark_mode_badge.position = Vector2((size.x * 0.5) - 70.0, 14.0)
+	set_dark_mode_status(false)
+
+func set_dark_mode_status(is_dark: bool) -> void:
+	if not Global.is_dark_mode_active:
+		if is_instance_valid(dark_mode_badge):
+			dark_mode_badge.visible = false
+		return
+	if dark_mode_badge == null or not is_instance_valid(dark_mode_badge):
+		_setup_dark_mode_badge()
+	if is_instance_valid(dark_mode_badge):
+		dark_mode_badge.visible = true
+		dark_mode_badge.position = Vector2((size.x * 0.5) - 70.0, 14.0)
+		if is_dark:
+			dark_mode_badge.text = "DARKNESS"
+			_set_label_text_color(dark_mode_badge, Color("#ffaa22"))
+		else:
+			dark_mode_badge.text = "LIGHTS ON"
+			_set_label_text_color(dark_mode_badge, Color("#ffd700"))

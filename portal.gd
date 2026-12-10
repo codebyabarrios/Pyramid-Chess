@@ -14,6 +14,10 @@ func _ready():
 	add_to_group("portals")
 	z_index = 20
 	scale = Vector2.ZERO
+	if grid_position == Vector2i(-1, -1):
+		var col := clampi(int(floor(position.x / TILE_SIZE)), 0, 7)
+		var row := clampi(int(floor(position.y / TILE_SIZE)), 0, 7)
+		grid_position = Vector2i(col, row)
 	for i in range(12):
 		stars.append(Vector2(randf_range(-22, 22), randf_range(-22, 22)))
 	var tween = create_tween()
@@ -88,17 +92,37 @@ func start_cooldown():
 	modulate.a = 1.0
 
 func _draw():
-	var core_color = Color(1.0, 1.0, 1.0, 0.9)
-	draw_circle(Vector2.ZERO, 6.0, core_color)
-	draw_circle(Vector2.ZERO, 12.0, galaxy_color * Color(1, 1, 1, 0.6))
+	var outline_col := Color(0.05, 0.04, 0.04, 0.68)
+	var mid_ring := galaxy_color
+	mid_ring.a = 0.78
+	var inner_ring := galaxy_color.darkened(0.28)
+	inner_ring.a = 0.85
+	var soft_core := galaxy_color.lightened(0.35)
+	soft_core.a = 0.95
+	
+	draw_circle(Vector2.ZERO, 16.0, outline_col)
+	draw_circle(Vector2.ZERO, 14.2, mid_ring)
+	draw_circle(Vector2.ZERO, 9.2, inner_ring)
+	draw_circle(Vector2.ZERO, 5.2, soft_core)
+	
 	for arm in range(4):
-		var arm_angle = (arm * PI * 2.0 / 4) + galaxy_rotation
-		var prev_point = Vector2.ZERO
+		var arm_angle: float = (arm * PI * 2.0 / 4.0) + galaxy_rotation
+		var prev_point := Vector2.ZERO
 		for i in range(1, 15):
-			var t = float(i) / 15.0
-			var current_angle = arm_angle + (t * PI * 1.5)
-			var current_point = Vector2(cos(current_angle), sin(current_angle)) * (t * 26.0)
-			draw_line(prev_point, current_point, galaxy_color * Color(1, 1, 1, 1.0 - t), 6.0 * (1.0 - t), true)
+			var t: float = float(i) / 15.0
+			var current_angle: float = arm_angle + (t * PI * 1.5)
+			var current_point := Vector2(cos(current_angle), sin(current_angle)) * (t * 27.0)
+			var width_t: float = 6.5 * (1.0 - t * 0.65)
+			var arm_col: Color = galaxy_color.lightened(0.10 * (1.0 - t))
+			arm_col.a = clampf((1.0 - t * 0.55) * 0.94, 0.28, 0.94)
+			var under_col := Color(0.05, 0.04, 0.04, clampf((1.0 - t * 0.55) * 0.60, 0.18, 0.60))
+			draw_line(prev_point, current_point, under_col, width_t + 2.4, true)
+			draw_line(prev_point, current_point, arm_col, width_t, true)
 			prev_point = current_point
+	
+	var star_col: Color = galaxy_color.lightened(0.45)
+	star_col.a = 0.90
 	for star in stars:
-		draw_circle(star.rotated(galaxy_rotation * 0.5), 1.5, Color(1, 1, 1, 0.8))
+		var rot_star: Vector2 = star.rotated(galaxy_rotation * 0.5)
+		draw_circle(rot_star, 2.3, Color(0.05, 0.04, 0.04, 0.70))
+		draw_circle(rot_star, 1.7, star_col)

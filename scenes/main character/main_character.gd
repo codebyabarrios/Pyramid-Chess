@@ -38,28 +38,38 @@ const P2_ACCENT_COLOR := Color("#fb7185")
 
 var _stun_indicator_label: Label = null
 var _stun_blink_timer: float = 0.0
+var _lantern_strength: float = 0.0
 
 func _ready() -> void:
 	$Area2D.area_entered.connect(_on_area_entered)
 	add_to_group("players")
 	_setup_stun_indicator()
-
+	
 	if Global.is_dark_mode_active:
 		my_lantern = PointLight2D.new()
-		my_lantern.energy = 1.2
-		my_lantern.blend_mode = Light2D.BLEND_MODE_MIX
-		var grad = Gradient.new()
-		grad.colors = PackedColorArray([Color(1.0, 0.85, 0.5, 1.0), Color(0.9, 0.55, 0.15, 0.8), Color(0.7, 0.3, 0.05, 0.35), Color(0.0, 0.0, 0.0, 0.0)])
-		grad.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
-		var tex = GradientTexture2D.new()
+		my_lantern.name = "TorchLight"
+		my_lantern.energy = 1.35
+		my_lantern.blend_mode = Light2D.BLEND_MODE_ADD
+		
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([
+			Color(1.0, 0.90, 0.35, 1.0),
+			Color(1.0, 0.55, 0.10, 0.75),
+			Color(0.85, 0.20, 0.05, 0.25),
+			Color(0.0, 0.0, 0.0, 0.0)
+		])
+		grad.offsets = PackedFloat32Array([0.0, 0.35, 0.72, 1.0])
+		
+		var tex := GradientTexture2D.new()
 		tex.gradient = grad
 		tex.fill = GradientTexture2D.FILL_RADIAL
 		tex.fill_from = Vector2(0.5, 0.5)
 		tex.fill_to = Vector2(1.0, 0.5)
-		tex.width = 280
-		tex.height = 280
+		tex.width = 256
+		tex.height = 256
+		
 		my_lantern.texture = tex
-		my_lantern.z_index = -1
+		my_lantern.z_index = 5
 		add_child(my_lantern)
 		my_lantern.enabled = false
 
@@ -88,32 +98,46 @@ func _get_rank_dir_for_row(row_y: int, board_node: Node) -> int:
 
 func _process(delta):
 	_update_stun_indicator(delta)
+	
+	if my_lantern:
+		var dark_mode_on := Global.is_dark_mode_active and Gamemanager.active_game and not Gamemanager.is_game_over_triggered
+		var target_strength := 0.0
+		if dark_mode_on:
+			var gm_darkness: Node = Gamemanager.get("current_darkness")
+			if gm_darkness != null and is_instance_valid(gm_darkness) and "color" in gm_darkness:
+				var c: Color = gm_darkness.color
+				var lum: float = clampf((c.r + c.g + c.b) / 3.0, 0.0, 1.0)
+				target_strength = clampf(1.0 - lum, 0.0, 1.0)
+			elif Gamemanager.is_board_dark:
+				target_strength = 1.0
 
-	if has_finished or is_frozen:
+		_lantern_strength = move_toward(_lantern_strength, target_strength, delta * 0.65)
+		my_lantern.enabled = _lantern_strength > 0.02
+		if my_lantern.enabled:
+			var time_ms := Time.get_ticks_msec()
+			var flicker := (sin(time_ms * 0.012) * 0.06) + (cos(time_ms * 0.023) * 0.03)
+			my_lantern.energy = (1.35 + flicker) * _lantern_strength
+			my_lantern.texture_scale = 1.0 + (flicker * 0.35)
+	
+	if get_tree().paused or not Gamemanager.active_game or Gamemanager.is_game_over_triggered or has_finished or is_frozen:
+		buffered_move_direction = Vector2.ZERO
+		is_waiting_for_input = false
 		return
-
+	
 	var rider_color = "white" if is_white else "black"
 	Gamemanager.apply_idle_drain(rider_color, delta)
-
+	
 	if is_riding_rank and direction != 0 and Gamemanager.active_game and not Gamemanager.is_game_over_triggered:
 		if Gamemanager.has_method("notify_rider_moved"):
 			Gamemanager.notify_rider_moved(rider_color)
-
-	if my_lantern:
-		my_lantern.enabled = Gamemanager.is_board_dark
-		if my_lantern.enabled:
-			var time_ms = Time.get_ticks_msec()
-			var flicker = (sin(time_ms * 0.01) * 0.04) + (cos(time_ms * 0.02) * 0.02)
-			my_lantern.energy = 1.2 + flicker
-			my_lantern.texture_scale = 1.0 + (flicker * 0.4)
-
+	
 	if not Gamemanager.can_rider_move(rider_color):
 		buffered_move_direction = Vector2.ZERO
 		is_waiting_for_input = false
 		return
-
+	
 	var key_pressed_this_frame = false
-
+	
 	if is_player_one:
 		if Input.is_action_just_pressed("p1_right"): buffered_move_direction.x = 1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p1_left"): buffered_move_direction.x = -1; key_pressed_this_frame = true
@@ -122,11 +146,11 @@ func _process(delta):
 		if Input.is_action_just_pressed("p2_right"): buffered_move_direction.x = 1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p2_left"): buffered_move_direction.x = -1; key_pressed_this_frame = true
 		if Input.is_action_just_pressed("p2_up"): buffered_move_direction.y = -1; key_pressed_this_frame = true
-
+	
 	if key_pressed_this_frame and not is_waiting_for_input:
 		is_waiting_for_input = true
 		input_buffer_timer = 0.0
-
+	
 	if is_waiting_for_input:
 		input_buffer_timer += delta
 		if input_buffer_timer >= INPUT_BUFFER_DELAY:
@@ -135,26 +159,26 @@ func _process(delta):
 				var board_node = get_parent()
 				var new_pos_x = position.x + (buffered_move_direction.x * TILE_SIZE)
 				var new_pos_y = position.y + (buffered_move_direction.y * TILE_SIZE)
-
+				
 				var min_limit_x = 0
 				var max_limit_x = 8 * TILE_SIZE
 				var min_limit_y = 0
 				var max_limit_y = 8 * TILE_SIZE
 				var is_border_jump = false
-
+				
 				if new_pos_x > max_limit_x:
 					new_pos_x = (0 * TILE_SIZE) + (TILE_SIZE / 2)
 					is_border_jump = true
 				elif new_pos_x < min_limit_x:
 					new_pos_x = (7 * TILE_SIZE) + (TILE_SIZE / 2)
 					is_border_jump = true
-
+				
 				var allowed_movement = true
 				var real_target_global_pos = global_position + (buffered_move_direction * TILE_SIZE * global_scale.x)
 				if is_border_jump:
 					var local_displacement = Vector2(new_pos_x, new_pos_y) - position
 					real_target_global_pos = global_position + (local_displacement * global_scale)
-
+				
 				if buffered_move_direction.y == 0 and buffered_move_direction.x != 0:
 					if board_node:
 						for child in board_node.get_children():
@@ -164,38 +188,38 @@ func _process(delta):
 										if child.type_piece != "lightbulb" and child.type_piece != "portal":
 											allowed_movement = false
 											break
-
+				
 				var all_main_characters = get_tree().get_nodes_in_group("players")
 				for player in all_main_characters:
 					if player != self:
 						if abs(player.global_position.x - real_target_global_pos.x) < (5 * global_scale.x) and abs(player.global_position.y - real_target_global_pos.y) < (5 * global_scale.y):
 							allowed_movement = false
 							break
-
+				
 				if allowed_movement:
 					if new_pos_y > min_limit_y and new_pos_y < max_limit_y:
 						Gamemanager.consume_movement_energy(rider_color)
 						AudioManager.play_jump()
-
+						
 						if board_node and board_node.has_method("remove_rider_from_matrix"):
 							board_node.remove_rider_from_matrix(self)
 						if is_border_jump:
 							$Area2D.monitoring = false
-
+						
 						previous_move_position = position
 						has_captured_this_turn = false
 						position.x = new_pos_x
 						position.y = new_pos_y
 						grid_position = Vector2i(clamp(int(position.x / TILE_SIZE), 0, 7), clamp(int(position.y / TILE_SIZE), 0, 7))
-
+						
 						if is_border_jump:
 							await get_tree().physics_frame
 							$Area2D.monitoring = true
-
+						
 						is_riding_rank = false
 						direction = 0
 						var current_grid_y = clamp(int(position.y / TILE_SIZE), 0, 7)
-
+						
 						if current_grid_y == 0:
 							var spawn_pos = global_position
 							if is_inside_tree():
@@ -236,11 +260,11 @@ func _process(delta):
 									if abs(child.position.y - position.y) < 10.0:
 										has_pieces_in_rank = true
 										break
-
+							
 							if has_pieces_in_rank:
 								is_riding_rank = true
 								direction = _get_rank_dir_for_row(current_grid_y, board_node)
-
+					
 					buffered_move_direction = Vector2.ZERO
 				else:
 					buffered_move_direction = Vector2.ZERO
@@ -311,8 +335,20 @@ func _damage_piece(piece: Node) -> void:
 			var origin_rank = clamp(int(previous_move_position.y / TILE_SIZE), 0, 7)
 			if board_node and board_node.has_method("pause_rank"):
 				board_node.pause_rank(origin_rank, 0.15)
+			if board_node and board_node.has_method("remove_rider_from_matrix"):
+				board_node.remove_rider_from_matrix(self)
 			position = previous_move_position
-			_recalculate_rank_movement()
+			grid_position = Vector2i(clamp(int(position.x / TILE_SIZE), 0, 7), clamp(int(position.y / TILE_SIZE), 0, 7))
+			buffered_move_direction = Vector2.ZERO
+			is_waiting_for_input = false
+			if grid_position.y == 0 or grid_position.y == 7:
+				is_riding_rank = false
+				direction = 0
+			else:
+				is_riding_rank = true
+				direction = _get_rank_dir_for_row(grid_position.y, board_node)
+			if board_node and board_node.has_method("register_rider_in_matrix"):
+				board_node.register_rider_in_matrix(self, grid_position.x, grid_position.y)
 			return
 		else:
 			piece.health = 0
@@ -338,8 +374,20 @@ func _damage_piece(piece: Node) -> void:
 		var origin_rank = clamp(int(previous_move_position.y / TILE_SIZE), 0, 7)
 		if board_node and board_node.has_method("pause_rank"):
 			board_node.pause_rank(origin_rank, 0.15)
+		if board_node and board_node.has_method("remove_rider_from_matrix"):
+			board_node.remove_rider_from_matrix(self)
 		position = previous_move_position
-		_recalculate_rank_movement()
+		grid_position = Vector2i(clamp(int(position.x / TILE_SIZE), 0, 7), clamp(int(position.y / TILE_SIZE), 0, 7))
+		buffered_move_direction = Vector2.ZERO
+		is_waiting_for_input = false
+		if grid_position.y == 0 or grid_position.y == 7:
+			is_riding_rank = false
+			direction = 0
+		else:
+			is_riding_rank = true
+			direction = _get_rank_dir_for_row(grid_position.y, board_node)
+		if board_node and board_node.has_method("register_rider_in_matrix"):
+			board_node.register_rider_in_matrix(self, grid_position.x, grid_position.y)
 	else:
 		_handle_piece_destruction(piece)
 

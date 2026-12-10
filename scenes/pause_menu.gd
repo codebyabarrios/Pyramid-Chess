@@ -538,7 +538,6 @@ func _on_pause_button_pressed() -> void:
 	_is_closing = false
 	_mouse_moved_since_open = false
 	_open_timestamp_msec = Time.get_ticks_msec()
-	_set_scene_modulate_normal(true)
 	_set_transient_hud_paused(true)
 	_ensure_ui_nodes()
 	_refresh_all_labels()
@@ -552,7 +551,6 @@ func _on_resume_button_pressed() -> void:
 	if not visible or _is_closing:
 		return
 	_is_closing = true
-	_set_scene_modulate_normal(false)
 	_set_transient_hud_paused(false)
 	get_tree().paused = false
 	_animate_close()
@@ -577,22 +575,13 @@ func _find_node_with_method(node: Node, method_name: String) -> Node:
 
 func _on_restart_button_pressed() -> void:
 	_is_closing = false
-	_set_scene_modulate_normal(false)
+	_saved_modulates.clear()
 	get_tree().paused = false
 	hide()
 
 	var gm := get_node_or_null("/root/Gamemanager")
-	if gm:
-		if "active_game" in gm:
-			gm.active_game = true
-		if "white_clock_active" in gm:
-			gm.white_clock_active = true
-		if "black_clock_active" in gm:
-			gm.black_clock_active = true
-
-	var board := _find_board_to_reset()
-	if board and board.has_method("reset_for_new_round"):
-		board.reset_for_new_round()
+	if gm and gm.has_method("reset_game"):
+		gm.reset_game()
 
 	if get_tree().current_scene:
 		get_tree().reload_current_scene()
@@ -874,7 +863,7 @@ func _set_transient_hud_paused(paused_active: bool) -> void:
 
 func _on_menu_button_pressed() -> void:
 	_is_closing = false
-	_set_scene_modulate_normal(false)
+	_saved_modulates.clear()
 	_set_transient_hud_paused(false)
 	get_tree().paused = false
 	hide()
