@@ -253,19 +253,20 @@ func _style_pause_trigger(btn: Button, shared_font: Font) -> void:
 
 	btn.text = "|| [ESC]"
 	btn.theme = null
-	btn.custom_minimum_size = Vector2(118, 44)
-	btn.position = Vector2(12, 12)
+	btn.custom_minimum_size = Vector2(128, 44)
+	btn.position = Vector2(24, 12)
 	if shared_font:
 		btn.add_theme_font_override("font", shared_font)
 	btn.add_theme_font_size_override("font_size", 18)
 
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = COLOR_SEC_BG
+	normal.bg_color = Color("#262b3d", 0.92)
 	normal.border_color = COLOR_GOLD_BORDER
 	normal.set_border_width_all(2)
 	normal.border_width_bottom = 3
-	normal.set_corner_radius_all(2)
-	normal.shadow_color = COLOR_SEC_SHADOW
+	normal.set_corner_radius_all(4)
+	normal.shadow_color = COLOR_PANEL_SHADOW
+	normal.shadow_size = 4
 	normal.shadow_offset = Vector2(0, 3)
 
 	var hover := normal.duplicate() as StyleBoxFlat
@@ -277,7 +278,7 @@ func _style_pause_trigger(btn: Button, shared_font: Font) -> void:
 	pressed.border_color = COLOR_GOLD_BORDER
 	pressed.set_border_width_all(2)
 	pressed.border_width_bottom = 0
-	pressed.set_corner_radius_all(2)
+	pressed.set_corner_radius_all(4)
 
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)

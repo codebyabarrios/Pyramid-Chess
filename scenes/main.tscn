@@ -15,11 +15,9 @@
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_trceg"]
 shader = ExtResource("3_ya4ey")
 shader_parameter/wood_texture = ExtResource("4_eb6dy")
-shader_parameter/pixel_size = 6.0
-shader_parameter/color_steps = 16.0
-shader_parameter/left_darkness = 0.45
-shader_parameter/right_brightness = 0.25
-shader_parameter/split_x = 0.5
+shader_parameter/pixel_amount = 0.0
+shader_parameter/darkness = 0.35
+shader_parameter/edge_vignette = 0.22
 
 [node name="Main" type="Node2D" unique_id=1119833376]
 
@@ -127,6 +125,7 @@ offset_bottom = 500.0
 grow_horizontal = 2
 
 [node name="WhiteTitle" type="Label" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=580096401]
+visible = false
 layout_mode = 0
 offset_left = 60.0
 offset_top = 200.5
@@ -137,6 +136,7 @@ theme_override_font_sizes/font_size = 60
 text = "PLAYER   1"
 
 [node name="WhitePoints" type="Label" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=1908297819]
+visible = false
 layout_mode = 0
 offset_left = 98.0
 offset_top = 281.5
@@ -147,6 +147,7 @@ theme_override_font_sizes/font_size = 52
 text = "10 pts"
 
 [node name="WhiteHistory" type="VBoxContainer" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=1590115270]
+visible = false
 layout_mode = 0
 offset_left = 93.0
 offset_top = 362.5
@@ -154,6 +155,7 @@ offset_right = 252.0
 offset_bottom = 495.5
 
 [node name="BlackLabel" type="Label" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=1028967788]
+visible = false
 layout_mode = 0
 offset_left = 1180.0
 offset_top = 200.5
@@ -164,6 +166,7 @@ theme_override_font_sizes/font_size = 60
 text = "PLAYER   2"
 
 [node name="BlackPoints" type="Label" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=1643787928]
+visible = false
 layout_mode = 0
 offset_left = 1210.0
 offset_top = 281.5
@@ -174,6 +177,7 @@ theme_override_font_sizes/font_size = 54
 text = "10 pts"
 
 [node name="BlackHistory" type="VBoxContainer" parent="CanvasLayer2/UIRoot/ScoreInterface/RightControl" unique_id=243422773]
+visible = false
 layout_mode = 0
 offset_left = 1204.0
 offset_top = 362.5
@@ -218,7 +222,6 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 
 [node name="Board2D_1" parent="." unique_id=649462161 instance=ExtResource("1_o5qli")]
-z_index = 100
 position = Vector2(64, 64)
 
 [node name="Board2D_2" parent="." unique_id=438661248 instance=ExtResource("1_o5qli")]

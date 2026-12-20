@@ -40,18 +40,18 @@ var _riders_spawned: bool = false
 func _ready():
 	process_mode = Node.PROCESS_MODE_INHERIT
 	await get_tree().process_frame
-
+	
 	if Global.selected_side == "black":
 		board_color_side = "black"
 	else:
 		board_color_side = "white"
-
+	
 	if "2" in name:
 		board_color_side = "black" if Global.total_players == 2 else "white"
-
+	
 	create_board()
 	_setup_portal_timer()
-
+	
 	if get_tree().root:
 		if get_tree().root.size_changed.is_connected(_adapt_to_viewport):
 			get_tree().root.size_changed.disconnect(_adapt_to_viewport)
@@ -103,8 +103,7 @@ func reset_for_new_round() -> void:
 	
 	movement_timer = 0.0
 	paused_ranks.clear()
-	
-	create_board()
+	create_board(saved_riders.is_empty())
 	
 	var active_set := _get_active_set_dict()
 	for rider in saved_riders:
@@ -113,7 +112,8 @@ func reset_for_new_round() -> void:
 				add_child(rider)
 			if "has_finished" in rider: rider.has_finished = false
 			if "is_frozen" in rider: rider.is_frozen = false
-			if "is_riding_rank" in rider: rider.direction = 0
+			if "is_riding_rank" in rider: rider.is_riding_rank = false
+			if "direction" in rider: rider.direction = 0
 			if "buffered_move_direction" in rider: rider.buffered_move_direction = Vector2.ZERO
 			if "is_waiting_for_input" in rider: rider.is_waiting_for_input = false
 			if "input_buffer_timer" in rider: rider.input_buffer_timer = 0.0
@@ -130,15 +130,15 @@ func sync_round_state() -> void:
 	set_process(es_este_tablero)
 	visible = es_este_tablero
 	modulate = Color.WHITE
-
+	
 	if portal_spawn_timer:
 		portal_spawn_timer.paused = not es_este_tablero
 		if es_este_tablero and portal_spawn_timer.is_stopped():
 			portal_spawn_timer.start(randf_range(5.0, 12.0))
-
+	
 	if portal_timer:
 		portal_timer.paused = not es_este_tablero
-
+	
 	if not es_este_tablero:
 		for p in active_portals:
 			if is_instance_valid(p) and not p.is_queued_for_deletion():
@@ -149,7 +149,7 @@ func _spawn_piece(scene: PackedScene, type: String, is_white: bool, active_set: 
 	var piece = scene.instantiate()
 	piece.type_piece = type
 	var tex_key = ""
-
+	
 	match type:
 		"king": tex_key = "white_king" if is_white else "black_king"
 		"queen": tex_key = "white_queen" if is_white else "black_queen"
@@ -157,16 +157,17 @@ func _spawn_piece(scene: PackedScene, type: String, is_white: bool, active_set: 
 		"bishop": tex_key = "white_bishop" if is_white else "black_bishop"
 		"knight": tex_key = "white_knight" if is_white else "black_knight"
 		"pawn": tex_key = "white_pawn" if is_white else "black_pawn"
-
+	
 	if active_set.has(tex_key):
 		piece.set_side(is_white, active_set[tex_key])
 	return piece
 
-func create_board():
+func create_board(allow_rider_spawn: bool = true):
 	board.clear()
 	var active_set = _get_active_set_dict()
 	var current_white_tile = load(active_set["white_tile"])
 	var current_black_tile = load(active_set["black_tile"])
+	var should_spawn_riders := (name == "Board2D_1") and allow_rider_spawn
 	
 	for y in range(BOARD_SIZE):
 		board.append([])
@@ -188,18 +189,17 @@ func create_board():
 				current_piece = _spawn_piece(knight_scene, "knight", should_be_white, active_set)
 			elif y == 5 or y == 6:
 				current_piece = _spawn_piece(pawn_scene, "pawn", should_be_white, active_set)
-			elif y == 7:
-				if name == "Board2D_1" and not _riders_spawned:
-					if x == 3:
-						if Global.total_players == 2 or Global.selected_side == "black":
-							current_piece = main_character_scene.instantiate()
-							current_piece.is_white = false
-							current_piece.set_side(false, _get_rider_tex_for_side(false, active_set))
-					elif x == 4:
-						if Global.total_players == 2 or Global.selected_side == "white":
-							current_piece = main_character_scene.instantiate()
-							current_piece.is_white = true
-							current_piece.set_side(true, _get_rider_tex_for_side(true, active_set))
+			elif y == 7 and should_spawn_riders:
+				if x == 3:
+					if Global.total_players == 2 or Global.selected_side == "black":
+						current_piece = main_character_scene.instantiate()
+						current_piece.is_white = false
+						current_piece.set_side(false, _get_rider_tex_for_side(false, active_set))
+				elif x == 4:
+					if Global.total_players == 2 or Global.selected_side == "white":
+						current_piece = main_character_scene.instantiate()
+						current_piece.is_white = true
+						current_piece.set_side(true, _get_rider_tex_for_side(true, active_set))
 			
 			if current_piece != null:
 				current_piece.grid_position = Vector2i(x, y)
@@ -312,6 +312,8 @@ func _step_horizontal_movement() -> void:
 	
 	for player in get_tree().get_nodes_in_group("players"):
 		if is_instance_valid(player) and not player.is_queued_for_deletion() and player.get_parent() == self:
+			if player.has_node("Area2D") and not player.get_node("Area2D").monitoring:
+				continue
 			var finished: bool = player.has_finished if "has_finished" in player else false
 			if not finished and "is_riding_rank" in player and player.is_riding_rank:
 				var cell_y := _pos_to_grid(player.position).y
@@ -322,7 +324,7 @@ func _step_horizontal_movement() -> void:
 	
 	for child in get_children():
 		if is_instance_valid(child) and not child.is_queued_for_deletion():
-			if "type_piece" in child and not child.is_in_group("players"):
+			if "type_piece" in child and child.type_piece != "portal" and child.type_piece != "lightbulb" and not child.is_in_group("players"):
 				var child_y := _pos_to_grid(child.position).y
 				if paused_ranks.has(child_y) and paused_ranks[child_y]:
 					continue
@@ -330,7 +332,6 @@ func _step_horizontal_movement() -> void:
 					movers.append(child)
 	
 	var desired_cells := {}
-	
 	for mover in movers:
 		var cell := _pos_to_grid(mover.position)
 		var dir: int = 1 if mover.direction > 0 else -1
@@ -338,7 +339,7 @@ func _step_horizontal_movement() -> void:
 		
 		var safety := 0
 		while _is_cell_blocked_for_mover(mover, target_col, cell.y) and safety < BOARD_SIZE:
-			target_col = wrapi(target_col + dir, 0, BOARD_SIZE)
+			target_col =  wrapi(target_col + dir, 0, BOARD_SIZE)
 			safety += 1
 		
 		desired_cells[mover] = Vector2i(target_col, cell.y)
@@ -359,11 +360,14 @@ func _step_horizontal_movement() -> void:
 		var old_cell := _pos_to_grid(mover.position)
 		var new_cell: Vector2i = final_cells[mover]
 		var is_player: bool = mover.is_in_group("players")
+		var old_tile_pos := _grid_to_pos(old_cell.x, old_cell.y)
 		
 		if is_player:
 			remove_rider_from_matrix(mover)
 			if "previous_move_position" in mover:
-				mover.previous_move_position = mover.position
+				mover.previous_move_position = old_tile_pos
+			if "attack_origin" in mover:
+				mover.attack_origin = old_tile_pos
 		elif old_cell.y >= 0 and old_cell.y < BOARD_SIZE and old_cell.x >= 0 and old_cell.x < BOARD_SIZE:
 			if board[old_cell.y][old_cell.x] == mover:
 				board[old_cell.y][old_cell.x] = null
@@ -374,8 +378,8 @@ func _step_horizontal_movement() -> void:
 		
 		if is_player:
 			register_rider_in_matrix(mover, new_cell.x, new_cell.y)
-		else:
-			board[new_cell.y][new_cell.x] = mover
+		elif new_cell.y >= 0 and new_cell.y < BOARD_SIZE and new_cell.x >= 0 and new_cell.x < BOARD_SIZE:
+			board[new_cell.y][ new_cell.x] = mover
 
 func _process(delta: float) -> void:
 	if get_tree().paused or not Gamemanager.active_game or Gamemanager.is_game_over_triggered:
@@ -407,16 +411,16 @@ func receive_rider(rider_node):
 	var target_x = 4 if rider_node.is_white else 3
 	var target_y = 7
 	board[target_y][target_x] = rider_node
-
+	
 	if "is_riding_rank" in rider_node: rider_node.is_riding_rank = false
 	if "direction" in rider_node: rider_node.direction = 0
 	if "auto_movement_timer" in rider_node: rider_node.auto_movement_timer = 0.0
-
+	
 	var local_pixel_pos = Vector2((target_x * TILE_SIZE) + (TILE_SIZE / 2), (target_y * TILE_SIZE) + (TILE_SIZE / 2))
 	rider_node.position = local_pixel_pos
 	if "grid_position" in rider_node: rider_node.grid_position = Vector2i(target_x, target_y)
 	rider_node.global_scale = scale
-
+	
 	if rider_node:
 		if "has_finished" in rider_node: rider_node.has_finished = false
 		if rider_node.has_node("Area2D"):
@@ -428,11 +432,11 @@ func activate_piece_movement():
 	sync_round_state()
 
 func register_rider_in_matrix(rider_node, x_pos: int, y_pos: int):
-	if y_pos >= 0 and y_pos < 7 and x_pos >= 0 and x_pos < BOARD_SIZE:
+	if y_pos >= 0 and y_pos < BOARD_SIZE and x_pos >= 0 and x_pos < BOARD_SIZE:
 		board[y_pos][x_pos] = rider_node
 
 func remove_rider_from_matrix(rider_node):
-	for y in range(7):
+	for y in range(BOARD_SIZE):
 		for x in range(BOARD_SIZE):
 			if board[y][x] == rider_node: board[y][x] = null
 
@@ -441,47 +445,38 @@ func print_board():
 
 func _adapt_to_viewport() -> void:
 	var viewport_size = get_viewport_rect().size
-	var left_margin = 15.0
+	var left_margin = 36.0
 	var ui_bottom_margin = 50.0
 	var available_width = viewport_size.x - left_margin
 	var available_height = viewport_size.y - ui_bottom_margin
 	var scale_factor_x = available_width / ((TOTAL_BOARD_PIXELS_WITH_BORDERS * 3.2))
 	var scale_factor_y = available_height / TOTAL_BOARD_PIXELS_WITH_BORDERS
-	var final_scale = min(scale_factor_x, scale_factor_y)
+	var final_scale = min(scale_factor_x , scale_factor_y)
 	scale = Vector2(final_scale, final_scale)
-
 	var board_real_size = TOTAL_BOARD_PIXELS_WITH_BORDERS * final_scale
 	var dynamic_offset_x = left_margin + (BORDER_OFFSET * final_scale)
 	var dynamic_offset_y = ((available_height - board_real_size) / 2.0) + (BORDER_OFFSET * final_scale)
-
+	
 	if name == "Board2D_2": dynamic_offset_x += board_real_size * 1.1
 	elif name == "Board2D_3": dynamic_offset_x += board_real_size * 2.2
-
+	
 	position = Vector2(dynamic_offset_x, dynamic_offset_y)
 	queue_redraw()
-
-	if is_instance_valid(clock_label):
-		var clock_x = dynamic_offset_x - (BORDER_OFFSET * scale.x) - (90.0 * scale.x)
-		var clock_y = dynamic_offset_y + (3.9 * TILE_SIZE * scale.y)
-		clock_label.global_position = Vector2(clock_x, clock_y)
 
 func _draw() -> void:
 	var fondo_rect = Rect2(Vector2(-BORDER_OFFSET, -BORDER_OFFSET), Vector2(TOTAL_BOARD_PIXELS_WITH_BORDERS, TOTAL_BOARD_PIXELS_WITH_BORDERS))
 	draw_rect(fondo_rect, Color(0.0, 0.0, 0.0, 0.35), true)
 	draw_rect(fondo_rect, Color.BLACK, false, 2.0)
-	
 	var board_rect := Rect2(Vector2.ZERO, Vector2(BOARD_SIZE * TILE_SIZE, BOARD_SIZE * TILE_SIZE))
 	draw_rect(board_rect, Color(1.0, 1.0, 1.0, 0.14), false, 2.0)
-	
 	var letras = ["A", "B", "C", "D", "E", "F", "G", "H"]
 	var numeros = ["8", "7", "6", "5", "4", "3", "2", "1"]
 	var font_size = 18
 	var text_color = Color.WHITE
-
 	var temp_label = Label.new()
 	var default_font = temp_label.get_theme_font("font")
 	temp_label.free()
-
+	
 	for i in range(8):
 		var texto = letras[i]
 		var centro_x = (i * TILE_SIZE) + (TILE_SIZE / 2.0)
@@ -490,7 +485,7 @@ func _draw() -> void:
 		draw_string(default_font, pos_arriba, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
 		var pos_abajo = Vector2(centro_x - (string_size.x / 2.0), 532.0 + (string_size.y / 4.0))
 		draw_string(default_font, pos_abajo, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
-
+	
 	for i in range(8):
 		var texto = numeros[i]
 		var centro_y = (i * TILE_SIZE) + (TILE_SIZE / 2.0)
@@ -503,17 +498,16 @@ func _draw() -> void:
 	_draw_player_board_markers()
 
 func pause_rank(rank_index: int, duration: float) -> void:
+	if rank_index < 0 or rank_index >= BOARD_SIZE:
+		return
+	var short_duration: float = minf(duration, 0.05)
+	if short_duration <= 0.0:
+		return
 	paused_ranks[rank_index] = true
-	for child in get_children():
-		if "current_grid_y" in child and child.current_grid_y == rank_index:
-			if child.has_method("set_paused"):
-				child.set_paused(true)
-	await get_tree().create_timer(duration).timeout
+	await get_tree().create_timer(short_duration).timeout
+	if not is_inside_tree():
+		return
 	paused_ranks[rank_index] = false
-	for child in get_children():
-		if "current_grid_y" in child and child.current_grid_y == rank_index:
-			if child.has_method("set_paused"):
-				child.set_paused(false)
 
 func _trigger_global_game_over():
 	get_tree().paused = true
@@ -537,7 +531,6 @@ func _setup_portal_timer():
 	portal_spawn_timer = Timer.new()
 	portal_spawn_timer.timeout.connect(_on_portal_spawn_tick)
 	add_child(portal_spawn_timer)
-
 	portal_timer = Timer.new()
 	portal_timer.one_shot = true
 	add_child(portal_timer)
@@ -739,7 +732,7 @@ func _has_lightbulb_at_cell(col: int, row: int) -> bool:
 func _get_portal_palette_for_active_set() -> Array[Color]:
 	var set_key := String(Global.current_set_name).strip_edges().to_lower()
 	set_key = set_key.replace("btn_set_", "").replace("btn set ", "").replace("set_", "").replace("set ", "").strip_edges()
-
+	
 	match set_key:
 		"bw", "b&w", "b_w", "comun", "clasico", "clásico":
 			return [
@@ -785,3 +778,14 @@ func _get_portal_palette_for_active_set() -> Array[Color]:
 				Color("#c9c5be"),
 				Color("#4e4c49")
 			]
+
+func remove_piece_from_matrix(piece_node: Node) -> void:
+	if piece_node == null:
+		return
+	for y in range(BOARD_SIZE):
+		for x in range(BOARD_SIZE):
+			if board[y][x] == piece_node:
+				board[y][x] = null
+
+var last_tile_position: Vector2 = Vector2.ZERO
+var _return_tween: Tween = null
