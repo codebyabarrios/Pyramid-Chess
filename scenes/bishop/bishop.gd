@@ -1,35 +1,37 @@
 extends Node2D
 
-var grid_position = Vector2i.ZERO
-var is_white = true
-var direction = 1
+const TILE_SIZE: float = 64.0
 
+var grid_position: Vector2i = Vector2i.ZERO
+var is_white: bool = true
+var direction: int = 1
 var type_piece: String = "bishop"
+var health: int = 3
 
-var health: int = 1
-
-const TILE_SIZE = 64
+@onready var sprite: Sprite2D = $Sprite2D
 
 func _ready() -> void:
-	_initialize_health()
-	
+	health = 3
 	add_to_group("chess_pieces")
-	
-	var grid_real_pos = position - Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
-	grid_position = Vector2i(round(grid_real_pos.x / TILE_SIZE), round(grid_real_pos.y / TILE_SIZE))
-	
-func _initialize_health() -> void:
-	match type_piece:
-		"pawn": health = 1
-		"knight": health = 3
-		"bishop": health = 3
-		"rook": health = 5
-		"queen": health = 9
+	sync_grid_position()
+
+func sync_grid_position() -> void:
+	var half_tile: float = TILE_SIZE * 0.5
+	var grid_real_pos: Vector2 = position - Vector2(half_tile, half_tile)
+	grid_position = Vector2i(
+		int(round(grid_real_pos.x / TILE_SIZE)),
+		int(round(grid_real_pos.y / TILE_SIZE))
+	)
 
 func set_side(white: bool, texture_path: String) -> void:
 	is_white = white
-	$Sprite2D.texture = load(texture_path)
+	if sprite == null:
+		sprite = get_node_or_null("Sprite2D") as Sprite2D
+	if sprite == null or texture_path.is_empty():
+		return
+	var loaded: Resource = load(texture_path)
+	if loaded is Texture2D:
+		sprite.texture = loaded
 
 func _exit_tree() -> void:
-	print("¡PIEZA ELIMINADA! Tipo: ", type_piece, " en la posición: ", global_position)
-	print_stack()
+	pass

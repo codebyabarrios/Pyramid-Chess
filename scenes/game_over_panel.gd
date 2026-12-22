@@ -151,7 +151,12 @@ func _on_restart_pressed() -> void:
 	Gamemanager._on_next_round_pressed()
 
 func _on_menu_pressed() -> void:
-	Gamemanager._on_menu_button_pressed()
+	if Gamemanager == null:
+		return
+	if Gamemanager.has_method("request_return_to_menu"):
+		Gamemanager.request_return_to_menu()
+	else:
+		Gamemanager._on_menu_button_pressed()
 
 func _build_duel_layout() -> void:
 	if is_instance_valid(_overlay_root):
@@ -264,10 +269,14 @@ func _build_stat_column(parent_panel: PanelContainer) -> Dictionary:
 	return rows
 
 func _reparent_buttons_to_footer() -> void:
+	if not is_instance_valid(_footer_box):
+		return
 	for btn in [restart_btn, menu_btn]:
 		if is_instance_valid(btn):
-			if btn.get_parent() != _footer_box:
-				btn.get_parent().remove_child(btn)
+			var current_parent: Node = btn.get_parent()
+			if current_parent != _footer_box:
+				if current_parent != null:
+					current_parent.remove_child(btn)
 				_footer_box.add_child(btn)
 			btn.custom_minimum_size = Vector2(220, 52)
 			btn.visible = true
@@ -358,9 +367,10 @@ func _apply_panel_style(panel: PanelContainer, bg: Color, accent: Color, highlig
 func _set_label_style(lbl: Label, col: Color, size_px: int, outline_px: int, outline_col: Color = Color.BLACK) -> void:
 	if not is_instance_valid(lbl):
 		return
-	var ls := LabelSettings.new()
-	if ResourceLoader.exists("res://PressStart2P.ttf"):
-		ls.font = load("res://PressStart2P.ttf")
+	var ls: LabelSettings = LabelSettings.new()
+	var font: Font = _get_pixel_font()
+	if font != null:
+		ls.font = font
 	ls.font_size = size_px
 	ls.font_color = col
 	ls.outline_size = outline_px
@@ -382,30 +392,49 @@ func _get_header_tile_colors(set_name: String) -> Dictionary:
 			return {"bg": Color("#e9e4d8"), "text": Color("#232325"), "outline": Color("#f4f1ea")}
 
 func _get_set_name() -> String:
-	if Global != null and "current_set_name" in Global:
-		var s := str(Global.current_set_name).strip_edges().to_lower()
-		if s != "":
-			if s in ["comun", "b&w", "b_w", "bw", "default"]:
-				return "comun"
-			if "warhol" in s:
-				return "warhol"
-			if "beige" in s:
-				return "beige"
-			if "retro" in s:
-				return "retro"
-			return s
+	if Global == null:
+		return "comun"
+	var raw: String = ""
+	if "current_set_name" in Global:
+		raw = str(Global.current_set_name)
+	if Global.has_method("normalize_set_name"):
+		var normalized: String = str(Global.normalize_set_name(raw))
+		if not normalized.is_empty():
+			return normalized
+	var s: String = raw.strip_edges().to_lower()
+	if s.is_empty() or s in ["comun", "b&w", "b_w", "bw", "default"]:
+		return "comun"
+	if "warhol" in s:
+		return "warhol"
+	if "beige" in s:
+		return "beige"
+	if "retro" in s:
+		return "retro"
 	return "comun"
 
 func _get_palette(set_name: String) -> Dictionary:
-	match set_name:
+	var normalized: String = _get_set_name() if set_name.is_empty() else set_name
+	var fallback_p1: Color = Color("#f4f1ea")
+	var fallback_p2: Color = Color("#232325")
+	match normalized:
 		"warhol":
-			return {"p1": Color("#ff4fa3"), "p2": Color("#2d7dff")}
+			fallback_p1 = Color("#ff4fa3")
+			fallback_p2 = Color("#2d7dff")
 		"beige":
-			return {"p1": Color("#f5e79e"), "p2": Color("#3a322c")}
+			fallback_p1 = Color("#f5e79e")
+			fallback_p2 = Color("#3a322c")
 		"retro":
-			return {"p1": Color("#7be0ff"), "p2": Color("#2a3566")}
+			fallback_p1 = Color("#7be0ff")
+			fallback_p2 = Color("#2a3566")
 		_:
-			return {"p1": Color("#f4f1ea"), "p2": Color("#232325")}
+			fallback_p1 = Color("#f4f1ea")
+			fallback_p2 = Color("#232325")
+	
+	if Global != null and Global.has_method("get_theme_color"):
+		fallback_p1 = Global.get_theme_color("p1_accent", fallback_p1, normalized)
+		fallback_p2 = Global.get_theme_color("p2_accent", fallback_p2, normalized)
+	
+	return {"p1": fallback_p1, "p2": fallback_p2}
 
 func _make_panel_bg(set_name: String, opposite_col: Color, own_col: Color, is_p1: bool) -> Color:
 	var c := opposite_col
@@ -422,3 +451,13 @@ func _make_panel_bg(set_name: String, opposite_col: Color, own_col: Color, is_p1
 		c = c.darkened(0.32) if own_col.get_luminance() > 0.5 else c.lightened(0.32)
 	c.a = 0.95
 	return c
+
+const PIXEL_FONT_PATH: String = "res://PressStart2P.ttf"
+var _pixel_font: Font = null
+
+func _get_pixel_font() -> Font:
+	if _pixel_font == null and ResourceLoader.exists(PIXEL_FONT_PATH):
+		var res: Resource = load(PIXEL_FONT_PATH)
+		if res is Font:
+			_pixel_font = res as Font
+	return _pixel_font

@@ -1,23 +1,48 @@
 extends Node2D
 
-@onready var container = $CanvasLayer2/HBoxContainer/SubViewportContainer
-@onready var viewport = $CanvasLayer2/HBoxContainer/SubViewportContainer/SubViewport
+@onready var container: SubViewportContainer = $CanvasLayer2/HBoxContainer/SubViewportContainer
+@onready var viewport: SubViewport = $CanvasLayer2/HBoxContainer/SubViewportContainer/SubViewport
 
 func _ready():
-	Gamemanager.game_active = false
+	_set_game_active(false)
 	
-	container.stretch = false
+	if container != null:
+		container.stretch = false
 	
-	if get_tree().root:
-		get_tree().root.size_changed.connect(_on_window_resized)
+	var root: Window = get_tree().root if get_tree() != null else null
+	if root != null and not root.size_changed.is_connected(_on_window_resized):
+		root.size_changed.connect(_on_window_resized)
 	
 	_on_window_resized()
 	
-	await get_tree().create_timer(0.1).timeout
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	var timer: SceneTreeTimer = tree.create_timer(0.1)
+	if timer != null:
+		await timer.timeout
 	
-	Gamemanager.game_active = true
+	if not is_inside_tree():
+		return
+	_set_game_active(true)
 
 func _on_window_resized():
-	await get_tree().process_framess
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	await tree.process_frame 
 	
-	viewport.size = container.size
+	if not is_inside_tree() or container == null or viewport == null:
+		return
+	
+	var new_size: Vector2i = Vector2i(container.size)
+	if new_size.x > 0 and new_size.y > 0:
+		viewport.size = new_size
+
+func _set_game_active(active: bool) -> void:
+	if Gamemanager == null:
+		return
+	if Gamemanager.has_method("set_game_active"):
+		Gamemanager.call("set_game_active", active)
+		return
+	Gamemanager.active_game = active

@@ -92,27 +92,28 @@ func _ready() -> void:
 	self.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not self.resized.is_connected(_reposition_ui):
 		self.resized.connect(_reposition_ui)
-
+	_connect_global_signals()
+	
 	var legacy_white := find_child("WhitePoints", true, false)
 	if is_instance_valid(legacy_white) and legacy_white is CanvasItem:
-		(legacy_white as CanvasItem).visible = false
+		(legacy_white as CanvasItem).visible =  false
 	var legacy_black := find_child("BlackPoints", true, false)
 	if is_instance_valid(legacy_black) and legacy_black is CanvasItem:
 		(legacy_black as CanvasItem).visible = false
-
+	
 	white_history = find_child("WhiteHistory", true, false)
 	black_history = find_child("BlackHistory", true, false)
 	if is_instance_valid(white_history):
 		white_history.visible = false
 	if is_instance_valid(black_history):
 		black_history.visible = false
-
+	
 	right_panel_node = find_child("ControlDerecha", true, false)
 	if right_panel_node == null:
 		right_panel_node = find_child("RightControl", true, false)
 	if right_panel_node != null:
 		right_panel_original_modulate = right_panel_node.modulate
-
+	
 	white_id_label = null
 	black_id_label = null
 	white_mode_label = _create_bar_mode_label()
@@ -121,25 +122,20 @@ func _ready() -> void:
 	black_mode_label.visible = false
 	white_mode_label.modulate.a = 0.0
 	black_mode_label.modulate.a = 0.0
-
+	
 	white_stun_bar_label = _create_stun_overlay_label()
 	black_stun_bar_label = _create_stun_overlay_label()
-
+	
 	p1_column_panel = _create_side_column_panel("P1SidePanel", PANEL_BORDER_COLOR)
 	p2_column_panel = _create_side_column_panel("P2SidePanel", PANEL_BORDER_COLOR)
 	add_child(p1_column_panel)
 	add_child(p2_column_panel)
-
+	
 	p1_name_label = _create_player_header_label("PLAYER 1")
 	p2_name_label = _create_player_header_label("PLAYER 2")
-	add_child(p1_name_label)
-	add_child(p2_name_label)
-
-	white_score_label = _create_clean_score_label("HudWhiteScore")
-	black_score_label = _create_clean_score_label("HudBlackScore")
 	add_child(white_score_label)
 	add_child(black_score_label)
-
+	
 	white_hearts_box = _create_ui_hearts()
 	black_hearts_box = _create_ui_hearts()
 	white_energy_bar = _create_energy_bar(P1_COLOR)
@@ -150,9 +146,9 @@ func _ready() -> void:
 	black_op_badge = _create_active_op_badge("BlackOpBadge")
 	white_op_label = white_op_badge.get_node("OpLabel") as Label
 	black_op_label = black_op_badge.get_node("OpLabel") as Label
-
+	
 	_setup_unified_clock()
-
+	
 	add_child(white_mode_label)
 	add_child(black_mode_label)
 	add_child(white_hearts_box)
@@ -161,24 +157,24 @@ func _ready() -> void:
 	add_child(black_energy_bar)
 	add_child(white_op_badge)
 	add_child(black_op_badge)
-
+	
 	white_energy_bar.add_child(white_stun_bar_label)
 	black_energy_bar.add_child(black_stun_bar_label)
 	white_energy_bar.add_child(white_bar_border)
 	black_energy_bar.add_child(black_bar_border)
-
+	
 	move_child(p1_column_panel, 0)
 	move_child(p2_column_panel, 1)
 	_apply_player_identity_styles()
 	_update_energy_bar_colors()
-
+	
 	await get_tree().process_frame
 	_reposition_ui()
 	update_score_labels(true)
 	update_hearts()
 	clear_active_operations()
 	_setup_dark_mode_badge()
-
+	
 	smooth_white_energy = Gamemanager.white_energy
 	smooth_black_energy = Gamemanager.black_energy
 	prev_w_energy = Gamemanager.white_energy
@@ -217,18 +213,18 @@ func _update_clock_color(clock_lbl: Label, time_left: float, normal_color: Color
 func _process(delta: float) -> void:
 	_shake_clock += delta
 	_update_unified_clock_process()
-
+	
 	smooth_white_energy = lerpf(smooth_white_energy, Gamemanager.white_energy, delta * 8.0)
 	smooth_black_energy = lerpf(smooth_black_energy, Gamemanager.black_energy, delta * 8.0)
-
-	var w_moving := Gamemanager.is_rider_moving("white") if Gamemanager.has_method("is_rider_moving") else false
-	var b_moving := Gamemanager.is_rider_moving("black") if Gamemanager.has_method("is_rider_moving") else false
-
+	
+	var w_moving: bool = Gamemanager.is_rider_moving("white") if Gamemanager.has_method("is_rider_moving") else false
+	var b_moving: bool = Gamemanager.is_rider_moving("black") if Gamemanager.has_method("is_rider_moving") else false
+	
 	_update_single_energy_visual("white", white_energy_bar, white_mode_label, white_stun_bar_label, smooth_white_energy, Gamemanager.white_energy, Gamemanager.white_is_frenzy, Gamemanager.white_is_stunned, w_moving, _white_bar_base_pos)
 	_update_single_energy_visual("black", black_energy_bar, black_mode_label, black_stun_bar_label, smooth_black_energy, Gamemanager.black_energy, Gamemanager.black_is_frenzy, Gamemanager.black_is_stunned, b_moving, _black_bar_base_pos)
-
+	
 	update_score_labels()
-
+	
 	_check_status_popups("white", Gamemanager.white_is_frenzy, Gamemanager.white_is_stunned, Gamemanager.white_energy, prev_w_frenzy, prev_w_stun, prev_w_energy)
 	_check_status_popups("black", Gamemanager.black_is_frenzy, Gamemanager.black_is_stunned, Gamemanager.black_energy, prev_b_frenzy, prev_b_stun, prev_b_energy)
 	prev_w_frenzy = Gamemanager.white_is_frenzy
@@ -238,22 +234,19 @@ func _process(delta: float) -> void:
 	prev_b_stun = Gamemanager.black_is_stunned
 	prev_b_energy = Gamemanager.black_energy
 
-	if intro_hud_hidden:
-		set_intro_hud_hidden(true)
-
 func _check_status_popups(side: String, is_frenzy: bool, is_stunned: bool, current_energy: float, p_frenzy: bool, p_stunned: bool, p_energy: float):
 	var diff = Global.difficulty
-
+	
 	if diff == "easy":
 		if is_frenzy and not p_frenzy:
 			_show_ui_popup("⚡ FRENZY ACTIVE! (2X PTS) ⚡", side, Color("#ffd700"))
-
+	
 	elif diff in ["medium", "hard"]:
 		if is_stunned and not p_stunned:
 			_show_ui_popup("STUNNED!", side, Color("#ff0000"))
 		elif not is_stunned and p_stunned:
 			_show_ui_popup("RECOVERED!", side, Color("#00ff00"))
-
+		
 		if current_energy >= 100.0 and p_energy < 100.0 and not is_stunned:
 			_show_ui_popup("MAX STAMINA", side, Color("#ffffff"))
 
@@ -265,7 +258,7 @@ func _show_ui_popup(msg: String, side: String, color: Color):
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.custom_minimum_size = Vector2(300, 30)
 	lbl.add_to_group("floating_texts")
-
+	
 	var settings = LabelSettings.new()
 	if ResourceLoader.exists("res://PressStart2P.ttf"):
 		settings.font = load("res://PressStart2P.ttf")
@@ -276,7 +269,7 @@ func _show_ui_popup(msg: String, side: String, color: Color):
 	lbl.label_settings = settings
 	lbl.top_level = true
 	add_child(lbl)
-
+	
 	var start_pos = Vector2.ZERO
 	if side == "white" and is_instance_valid(white_energy_bar):
 		start_pos = white_energy_bar.global_position + Vector2(white_energy_bar.size.x / 2.0 - 150, -25)
@@ -285,9 +278,9 @@ func _show_ui_popup(msg: String, side: String, color: Color):
 	else:
 		lbl.queue_free()
 		return
-
+	
 	lbl.global_position = start_pos
-
+	
 	var tween = create_tween().set_parallel(true)
 	tween.tween_property(lbl, "global_position:y", start_pos.y - 45, 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(lbl, "modulate:a", 0.0, 1.8).set_ease(Tween.EASE_IN)
@@ -301,66 +294,71 @@ func _get_score_font_safe(lbl: Label) -> Font:
 	return null
 
 func update_score_labels(force_refresh: bool = false) -> void:
-	var diff := String(Global.difficulty).to_lower()
-	var palette := _get_rider_style_colors()
-
+	var diff: String = String(Global.difficulty).to_lower()
+	var palette: Dictionary = _get_rider_style_colors()
+	
 	for side in ["white", "black"]:
-		var lbl := white_score_label if side == "white" else black_score_label
-		var panel := p1_column_panel if side == "white" else p2_column_panel
+		var lbl: Label = white_score_label if side == "white" else black_score_label
+		var panel: PanelContainer = p1_column_panel if side == "white" else p2_column_panel
 		if not is_instance_valid(lbl):
 			continue
-
+		
 		if lbl.label_settings == null:
 			lbl.label_settings = LabelSettings.new()
-
-		var pts := Gamemanager.white_points if side == "white" else Gamemanager.black_points
-		var is_frenzy := Gamemanager.white_is_frenzy if side == "white" else Gamemanager.black_is_frenzy
-		var suffix := " [x2]" if (diff == "easy" and is_frenzy) else ""
-		var formatted_str := Gamemanager.format_points(pts) + " PTS" + suffix
-
-		var panel_w := panel.size.x if (is_instance_valid(panel) and panel.size.x > 0.0) else P1_PANEL_WIDTH
-		var last_str := _last_white_score_str if side == "white" else _last_black_score_str
-		var last_w := _last_white_panel_w if side == "white" else _last_black_panel_w
-
+		
+		var pts: float = Gamemanager.white_points if side == "white" else Gamemanager.black_points
+		var is_frenzy: bool = Gamemanager.white_is_frenzy if side == "white" else Gamemanager.black_is_frenzy
+		var suffix: String = " [x2]" if (diff == "easy" and is_frenzy) else ""
+		var formatted_str: String = Gamemanager.format_points(pts) + " PTS" + suffix
+		
+		var panel_w: float = panel.size.x if (is_instance_valid(panel) and panel.size.x > 0.0) else P1_PANEL_WIDTH
+		var last_str: String = _last_white_score_str if side == "white" else _last_black_score_str
+		var last_w: float = _last_white_panel_w if side == "white" else _last_black_panel_w
+		
 		if not force_refresh and formatted_str == last_str and is_equal_approx(panel_w, last_w):
 			continue
-
+		
 		if side == "white":
 			_last_white_score_str = formatted_str
 			_last_white_panel_w = panel_w
 		else:
 			_last_black_score_str = formatted_str
 			_last_black_panel_w = panel_w
-
+		
 		var side_col: Color = palette["p1"] if side == "white" else palette["p2"]
-		var side_outline := Color(0.0, 0.0, 0.0, 0.85) if side_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
-		var fnt := _get_score_font_safe(lbl)
+		var side_outline: Color = Color(0.0, 0.0, 0.0, 0.85) if side_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
+		var fnt: Font = _get_score_font_safe(lbl)
 		if fnt != null:
 			lbl.label_settings.font = fnt
-
+		
 		lbl.text = formatted_str
 		lbl.scale = Vector2.ONE
 		lbl.modulate = Color.WHITE
-		lbl.clip_contents = true
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lbl.clip_contents = false
 		lbl.label_settings.font_color = side_col
 		lbl.label_settings.outline_size = 2
 		lbl.label_settings.outline_color = side_outline
 		lbl.add_theme_color_override("font_color", side_col)
-
-		var usable_w := maxf(100.0, panel_w - 20.0)
-		var chosen_size := 24
+		
+		var usable_w: float = maxf(100.0, panel_w - 28.0)
+		var chosen_size: int = 24
 		if fnt != null:
-			while chosen_size > 14:
-				var measured_w := fnt.get_string_size(formatted_str, HORIZONTAL_ALIGNMENT_CENTER, -1, chosen_size).x + 4.0
+			while chosen_size > 11:
+				var measured_w: float = fnt.get_string_size(formatted_str, HORIZONTAL_ALIGNMENT_CENTER, -1, chosen_size).x + 8.0
 				if measured_w <= usable_w:
 					break
 				chosen_size -= 1
-
+		
 		lbl.label_settings.font_size = chosen_size
+		lbl.custom_minimum_size = Vector2(usable_w, 38.0)
 		lbl.size = Vector2(usable_w, 38.0)
 		lbl.pivot_offset = Vector2(usable_w * 0.5, 19.0)
 		if is_instance_valid(panel):
-			lbl.global_position.x = panel.global_position.x + (panel_w - usable_w) * 0.5
+			var panel_x: float = panel.global_position.x if panel.global_position.x != 0.0 else panel.position.x
+			lbl.global_position.x = panel_x + (panel_w - usable_w) * 0.5
 
 func clear_history() -> void:
 	if is_instance_valid(white_history):
@@ -399,11 +397,11 @@ func update_hearts():
 	for p in get_tree().get_nodes_in_group("players"):
 		if is_instance_valid(p) and "is_white" in p and not p.is_white:
 			p2_exists = true
-
+	
 	if is_instance_valid(white_hearts_box):
 		white_hearts_box.visible = true
 		_update_heart_box(white_hearts_box, Gamemanager.white_health)
-
+	
 	if is_instance_valid(black_hearts_box):
 		if p2_exists:
 			black_hearts_box.visible = true
@@ -451,7 +449,7 @@ func flash_hud_panel() -> void:
 		targets.append(white_hearts_box)
 	if is_instance_valid(black_hearts_box) and black_hearts_box.visible:
 		targets.append(black_hearts_box)
-
+	
 	for item in targets:
 		item.modulate = Color(1.6, 0.3, 0.3, 1.0)
 		var t := create_tween()
@@ -462,10 +460,10 @@ func on_player_lost_health(side: String, new_health: int) -> void:
 	if not is_instance_valid(box):
 		ensure_hud_visible()
 		return
-
+	
 	update_hearts()
 	_refresh_critical_heartbeat()
-
+	
 	var lost_index := clampi(new_health, 0, box.get_child_count() - 1)
 	var heart := box.get_child(lost_index) as Control
 	if is_instance_valid(heart):
@@ -477,23 +475,23 @@ func on_player_lost_health(side: String, new_health: int) -> void:
 		t.set_parallel(true)
 		t.tween_property(heart, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		t.tween_property(heart, "modulate", Color(0.45, 0.45, 0.45, 0.55), 0.25)
-
+	
 	ensure_hud_visible()
 
 func _refresh_critical_heartbeat() -> void:
 	var white_crit := (Gamemanager.white_health == 1 and Gamemanager.active_game and not Gamemanager.is_game_over_triggered)
 	var black_crit := (Gamemanager.black_health == 1 and Gamemanager.active_game and not Gamemanager.is_game_over_triggered)
-
+	
 	if white_crit:
 		_start_heart_loop("white")
 	else:
 		_stop_heart_loop("white")
-
+	
 	if black_crit:
 		_start_heart_loop("black")
 	else:
 		_stop_heart_loop("black")
-
+	
 	if not white_crit and not black_crit:
 		AudioManager.stop_heartbeat_sound()
 
@@ -501,11 +499,11 @@ func _start_heart_loop(side: String) -> void:
 	var box := white_hearts_box if side == "white" else black_hearts_box
 	if not is_instance_valid(box) or not box.visible or box.get_child_count() == 0:
 		return
-
+	
 	var last_heart := box.get_child(0) as Control
 	if not is_instance_valid(last_heart):
 		return
-
+	
 	_stop_heart_loop(side)
 	last_heart.pivot_offset = last_heart.get_combined_minimum_size() * 0.5
 	var beat_len := AudioManager.get_critical_duration()
@@ -518,7 +516,7 @@ func _start_heart_loop(side: String) -> void:
 	)
 	tween.tween_property(last_heart, "scale", Vector2(1.25, 1.25), half_beat)
 	tween.tween_property(last_heart, "scale", Vector2(1.0, 1.0), half_beat)
-
+	
 	if side == "white":
 		white_pulse_tween = tween
 	else:
@@ -534,7 +532,7 @@ func _stop_heart_loop(side: String) -> void:
 		if black_pulse_tween != null and black_pulse_tween.is_valid():
 			black_pulse_tween.kill()
 		black_pulse_tween = null
-
+	
 	if is_instance_valid(box) and box.get_child_count() > 0:
 		var last_heart := box.get_child(0) as Control
 		if is_instance_valid(last_heart):
@@ -553,7 +551,7 @@ func _create_energy_bar(border_color: Color = Color("#000000")) -> ProgressBar:
 	bar.min_value = 0
 	bar.max_value = 100
 	bar.value = 100
-
+	
 	var bg_style := StyleBoxFlat.new()
 	bg_style.bg_color = Color("#090d16", 0.92)
 	bg_style.border_width_left = 6
@@ -567,7 +565,7 @@ func _create_energy_bar(border_color: Color = Color("#000000")) -> ProgressBar:
 	bg_style.content_margin_top = 3
 	bg_style.content_margin_bottom = 3
 	bar.add_theme_stylebox_override("background", bg_style)
-
+	
 	var fg_style := StyleBoxFlat.new()
 	fg_style.bg_color = Color("#22c55e")
 	fg_style.set_corner_radius_all(2)
@@ -676,8 +674,13 @@ func _reposition_ui() -> void:
 	if intro_hud_hidden:
 		set_intro_hud_hidden(true)
 
-func _on_check_button_toggled(toggled_on: bool):
-	Global.show_guide_arrows = toggled_on
+func _on_check_button_toggled(toggled_on: bool) -> void:
+	if Global == null:
+		return
+	if Global.has_method("set_guide_arrows"):
+		Global.set_guide_arrows(toggled_on)
+	else:
+		Global.show_guide_arrows = toggled_on
 
 func set_pause_hud_state(paused_active: bool) -> void:
 	for child in get_children():
@@ -738,38 +741,42 @@ func _apply_player_identity_styles() -> void:
 		black_id_label.visible = false
 	apply_rider_colors_to_ui()
 
-func _update_single_energy_visual(side: String, bar: ProgressBar, mode_lbl: Node, stun_lbl: Label, smooth_val: float, raw_val: float, is_frenzy: bool, is_stunned: bool, is_moving: bool, base_pos: Vector2) -> void:
+func _update_single_energy_visual(side: String, bar: ProgressBar, mode_lbl: Node, stun_lbl: Label, smooth_val: float, raw_val: float, is_frenzy: bool, is_stunned: bool, _is_moving: bool, base_pos: Vector2) -> void:
 	if not is_instance_valid(bar):
 		return
 	
-	var palette := _get_rider_style_colors()
+	var palette: Dictionary = _get_rider_style_colors()
 	var text_col: Color = palette["p1"] if side == "white" else palette["p2"]
 	var panel_bg_col: Color = palette["p2"] if side == "white" else palette["p1"]
-	var text_outline := Color(0.0, 0.0, 0.0, 0.85) if text_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
+	var text_outline: Color = Color(0.0, 0.0, 0.0, 0.85) if text_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
 	
-	var bg := bar.get_theme_stylebox("background")
-	if bg is StyleBoxFlat:
-		(bg as StyleBoxFlat).bg_color = Color("#475569", 0.75) if panel_bg_col.get_luminance() < 0.14 else Color("#090d16", 0.92)
+	var set_name: String = String(Global.current_set_name).strip_edges().to_lower()
+	set_name = set_name.replace("btn_set_", "").replace("btn set ", "").replace("set_", "").replace("set ", "").strip_edges()
 	
-	var fg := bar.get_theme_stylebox("fill")
+	var bg: StyleBox = bar.get_theme_stylebox("background")
+	if not (bg is StyleBoxFlat):
+		bg = StyleBoxFlat.new()
+		bar.add_theme_stylebox_override("background", bg)
+	var bg_flat := bg as StyleBoxFlat
+	bg_flat.bg_color = _get_energy_track_color(set_name, side, panel_bg_col)
+	
+	var fg: StyleBox = bar.get_theme_stylebox("fill")
 	if not (fg is StyleBoxFlat):
 		fg = StyleBoxFlat.new()
 		bar.add_theme_stylebox_override("fill", fg)
 	var fg_flat := fg as StyleBoxFlat
-	var diff := String(Global.difficulty).to_lower()
-	var header_text := "STAMINA"
-	var shake_amp := 0.0
-	var show_stun := false
 	
-	if diff == "medium" and (is_stunned or raw_val <= 0.0):
+	var diff: String = String(Global.difficulty).to_lower()
+	var header_text: String = "STAMINA"
+	var show_stun: bool = false
+	
+	if diff in ["medium", "hard"] and (is_stunned or raw_val <= 0.0):
 		show_stun = true
 		bar.value = clampf(raw_val, 0.0, 100.0)
 	else:
 		bar.value = smooth_val
 		if diff == "easy" and is_frenzy:
 			header_text = "STAMINA x2"
-		elif diff == "hard" and not is_moving:
-			shake_amp = 2.0
 	
 	fg_flat.bg_color = text_col
 	
@@ -781,25 +788,20 @@ func _update_single_energy_visual(side: String, bar: ProgressBar, mode_lbl: Node
 			lbl.label_settings.outline_size = 2
 			lbl.label_settings.outline_color = text_outline
 		lbl.add_theme_color_override("font_color", text_col)
-		var bar_width := bar.custom_minimum_size.x if bar.custom_minimum_size.x > 0.0 else bar.size.x
-		var bar_center_x := bar.global_position.x + (bar_width * 0.5)
+		var bar_width: float = bar.custom_minimum_size.x if bar.custom_minimum_size.x > 0.0 else bar.size.x
+		var bar_center_x: float = bar.global_position.x + (bar_width * 0.5)
 		lbl.reset_size()
-		var mode_w := lbl.get_combined_minimum_size().x
+		var mode_w: float = lbl.get_combined_minimum_size().x
 		lbl.global_position = Vector2(bar_center_x - (mode_w * 0.5), bar.global_position.y - 26.0)
 	
 	if is_instance_valid(stun_lbl):
 		stun_lbl.visible = show_stun
 		if show_stun:
-			var stun_blink := 0.3 + (0.7 * absf(sin(_shake_clock * 14.0)))
+			var stun_blink: float = 0.3 + (0.7 * absf(sin(_shake_clock * 14.0)))
 			stun_lbl.modulate = Color(1.0, 1.0, 1.0, stun_blink)
 	
 	if base_pos != Vector2.ZERO:
-		if shake_amp > 0.0:
-			var jitter_x := sin(_shake_clock * 55.0) * shake_amp
-			var jitter_y := cos(_shake_clock * 43.0) * (shake_amp * 0.5)
-			bar.global_position = base_pos + Vector2(jitter_x, jitter_y)
-		else:
-			bar.global_position = base_pos
+		bar.global_position = base_pos
 
 func _create_bar_outer_frame(frame_color: Color) -> Panel:
 	var frame := Panel.new()
@@ -826,7 +828,7 @@ func _apply_outer_frame_style(frame: Panel, frame_color: Color) -> void:
 func _get_rider_style_colors() -> Dictionary:
 	var set_name := String(Global.current_set_name).strip_edges().to_lower()
 	set_name = set_name.replace("btn_set_", "").replace("btn set ", "").replace("set_", "").replace("set ", "").strip_edges()
-
+	
 	match set_name:
 		"warhol":
 			return {
@@ -862,28 +864,28 @@ func apply_rider_colors_to_ui() -> void:
 	var is_warhol := String(set_val).to_lower() == "warhol"
 	var p1_text_col: Color = palette["p1"]
 	var p2_text_col: Color = palette["p2"]
-
+	
 	var p1_bg_raw: Color = p2_text_col.lerp(Color("#1A2438"), 0.22) if is_warhol else p2_text_col
 	var p2_bg_raw: Color = p1_text_col.lerp(Color("#2A1B24"), 0.28) if is_warhol else p1_text_col
-
+	
 	var p1_bg_col := Color(p1_bg_raw.r, p1_bg_raw.g, p1_bg_raw.b, 0.88)
 	var p2_bg_col := Color(p2_bg_raw.r, p2_bg_raw.g, p2_bg_raw.b, 0.88)
-
+	
 	var p1_outline := Color(0.0, 0.0, 0.0, 0.85) if p1_text_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
 	var p2_outline := Color(0.0, 0.0, 0.0, 0.85) if p2_text_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
-
+	
 	if is_instance_valid(p1_column_panel):
 		var sb1 := p1_column_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if sb1 != null:
 			sb1.bg_color = p1_bg_col
 			sb1.border_color = PANEL_BORDER_COLOR
-
+	
 	if is_instance_valid(p2_column_panel):
 		var sb2 := p2_column_panel.get_theme_stylebox("panel") as StyleBoxFlat
 		if sb2 != null:
 			sb2.bg_color = p2_bg_col
 			sb2.border_color = PANEL_BORDER_COLOR
-
+	
 	if is_instance_valid(p1_name_label):
 		if p1_name_label.label_settings != null:
 			p1_name_label.label_settings = p1_name_label.label_settings.duplicate()
@@ -891,7 +893,7 @@ func apply_rider_colors_to_ui() -> void:
 			p1_name_label.label_settings.outline_size = 3
 			p1_name_label.label_settings.outline_color = p1_outline
 		p1_name_label.add_theme_color_override("font_color", p1_text_col)
-
+	
 	if is_instance_valid(p2_name_label):
 		if p2_name_label.label_settings != null:
 			p2_name_label.label_settings = p2_name_label.label_settings.duplicate()
@@ -899,21 +901,21 @@ func apply_rider_colors_to_ui() -> void:
 			p2_name_label.label_settings.outline_size = 3
 			p2_name_label.label_settings.outline_color = p2_outline
 		p2_name_label.add_theme_color_override("font_color", p2_text_col)
-
+	
 	if is_instance_valid(white_mode_label) and white_mode_label.label_settings != null:
 		white_mode_label.label_settings = white_mode_label.label_settings.duplicate()
 		white_mode_label.label_settings.font_color = p1_text_col
 		white_mode_label.label_settings.outline_size = 2
 		white_mode_label.label_settings.outline_color = p1_outline
 		white_mode_label.add_theme_color_override("font_color", p1_text_col)
-
+	
 	if is_instance_valid(black_mode_label) and black_mode_label.label_settings != null:
 		black_mode_label.label_settings = black_mode_label.label_settings.duplicate()
 		black_mode_label.label_settings.font_color = p2_text_col
 		black_mode_label.label_settings.outline_size = 2
 		black_mode_label.label_settings.outline_color = p2_outline
 		black_mode_label.add_theme_color_override("font_color", p2_text_col)
-
+	
 	if is_instance_valid(white_op_label):
 		if white_op_label.label_settings != null:
 			white_op_label.label_settings = white_op_label.label_settings.duplicate()
@@ -921,7 +923,7 @@ func apply_rider_colors_to_ui() -> void:
 			white_op_label.label_settings.outline_size = 2
 			white_op_label.label_settings.outline_color = p1_outline
 		white_op_label.add_theme_color_override("font_color", p1_text_col)
-
+	
 	if is_instance_valid(black_op_label):
 		if black_op_label.label_settings != null:
 			black_op_label.label_settings = black_op_label.label_settings.duplicate()
@@ -929,7 +931,7 @@ func apply_rider_colors_to_ui() -> void:
 			black_op_label.label_settings.outline_size = 2
 			black_op_label.label_settings.outline_color = p2_outline
 		black_op_label.add_theme_color_override("font_color", p2_text_col)
-
+	
 	_apply_outer_frame_style(white_bar_border, p1_text_col)
 	_apply_outer_frame_style(black_bar_border, p2_text_col)
 	update_score_labels(true)
@@ -1058,7 +1060,7 @@ func _create_active_op_badge(badge_name: String) -> PanelContainer:
 	box.name = badge_name
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.custom_minimum_size = Vector2(148, 42)
-
+	
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#0f172a", 0.90)
 	sb.border_color = Color("#94a3b8")
@@ -1071,7 +1073,7 @@ func _create_active_op_badge(badge_name: String) -> PanelContainer:
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
 	box.add_theme_stylebox_override("panel", sb)
-
+	
 	var lbl := Label.new()
 	lbl.name = "OpLabel"
 	lbl.text = "[ -- ]"
@@ -1094,18 +1096,18 @@ func show_active_operation(rider_color: String, operation_text: String, op_color
 	var panel := p1_column_panel if rider_color == "white" else p2_column_panel
 	if not is_instance_valid(badge) or not is_instance_valid(lbl):
 		return
-
+	
 	var palette := _get_rider_style_colors()
 	var p1_col: Color = palette["p1"]
 	var p2_col: Color = palette["p2"]
 	var player_text_col: Color = p1_col if rider_color == "white" else p2_col
 	var player_bg_col: Color = p2_col if rider_color == "white" else p1_col
 	var outline_col := Color(0.0, 0.0, 0.0, 0.85) if player_text_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
-
+	
 	var clean_op := operation_text.strip_edges()
 	if not clean_op.begins_with("["):
 		clean_op = "[ " + clean_op + " ]"
-
+	
 	lbl.text = clean_op
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1116,7 +1118,7 @@ func show_active_operation(rider_color: String, operation_text: String, op_color
 		lbl.label_settings.outline_color = outline_col
 		lbl.label_settings.font_size = 13 if clean_op.length() >= 11 else 15
 	lbl.add_theme_color_override("font_color", player_text_col)
-
+	
 	var sb := badge.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb == null:
 		sb = StyleBoxFlat.new()
@@ -1125,7 +1127,7 @@ func show_active_operation(rider_color: String, operation_text: String, op_color
 	sb.border_color = player_text_col
 	sb.set_border_width_all(3)
 	sb.set_corner_radius_all(6)
-
+	
 	var col_w := panel.size.x if (is_instance_valid(panel) and panel.size.x > 0.0) else 216.0
 	var badge_w := maxf(120.0, col_w - 40.0)
 	badge.visible = true
@@ -1143,13 +1145,13 @@ func clear_active_operations() -> void:
 	var palette := _get_rider_style_colors()
 	var p1_col: Color = palette["p1"]
 	var p2_col: Color = palette["p2"]
-
+	
 	var p1_bg := Color(p2_col.r, p2_col.g, p2_col.b, 0.92).darkened(0.18)
 	var p2_bg := Color(p1_col.r, p1_col.g, p1_col.b, 0.92).darkened(0.18)
-
+	
 	var p1_outline := Color(0.0, 0.0, 0.0, 0.85) if p1_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
 	var p2_outline := Color(0.0, 0.0, 0.0, 0.85) if p2_col.get_luminance() > 0.35 else Color(1.0, 1.0, 1.0, 0.85)
-
+	
 	if is_instance_valid(white_op_badge) and is_instance_valid(white_op_label):
 		white_op_label.text = "[ -- ]"
 		if white_op_label.label_settings != null:
@@ -1167,7 +1169,7 @@ func clear_active_operations() -> void:
 		sb_w.set_border_width_all(3)
 		sb_w.set_corner_radius_all(6)
 		white_op_badge.visible = true
-
+	
 	if is_instance_valid(black_op_badge) and is_instance_valid(black_op_label):
 		black_op_label.text = "[ -- ]"
 		if black_op_label.label_settings != null:
@@ -1199,12 +1201,12 @@ func _find_esc_button() -> Control:
 func _setup_unified_clock() -> void:
 	if is_instance_valid(unified_clock_panel):
 		unified_clock_panel.queue_free()
-
+	
 	unified_clock_panel = PanelContainer.new()
 	unified_clock_panel.name = "UnifiedClockPanel"
 	unified_clock_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	unified_clock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
+	
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#262b3d", 0.92)
 	sb.border_color = PANEL_BORDER_COLOR
@@ -1219,18 +1221,18 @@ func _setup_unified_clock() -> void:
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	unified_clock_panel.add_theme_stylebox_override("panel", sb)
-
+	
 	var center_box := CenterContainer.new()
 	center_box.name = "ClockCenter"
 	center_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
+	
 	var initial_text := "--:--"
 	if "tiempo_inicial_seleccionado" in Gamemanager and float(Gamemanager.tiempo_inicial_seleccionado) > 0.0:
 		var init_sec := int(maxf(0.0, float(Gamemanager.tiempo_inicial_seleccionado)))
 		initial_text = "%02d:%02d" % [init_sec / 60, init_sec % 60]
-
+	
 	unified_clock_label = Label.new()
 	unified_clock_label.name = "UnifiedClockLabel"
 	unified_clock_label.text = initial_text
@@ -1253,7 +1255,7 @@ func _setup_unified_clock() -> void:
 func _update_unified_clock_process() -> void:
 	if not is_instance_valid(unified_clock_label):
 		return
-
+	
 	if is_instance_valid(unified_clock_panel):
 		unified_clock_panel.visible = true
 		unified_clock_panel.modulate = Color.WHITE
@@ -1261,24 +1263,24 @@ func _update_unified_clock_process() -> void:
 	unified_clock_label.visible = true
 	unified_clock_label.modulate = Color.WHITE
 	unified_clock_label.z_index = 51
-
+	
 	var active_seconds: float = float(Gamemanager.white_time_left)
 	if Global.total_players == 1 and Global.selected_side == "black":
 		active_seconds = float(Gamemanager.black_time_left)
 	elif Global.total_players == 2:
 		active_seconds = minf(float(Gamemanager.white_time_left), float(Gamemanager.black_time_left))
-
+	
 	active_seconds = maxf(0.0, active_seconds)
 	var mins := int(active_seconds) / 60
 	var secs := int(active_seconds) % 60
 	unified_clock_label.text = "%02d:%02d" % [mins, secs]
-
+	
 	var col := Color("#fff7ed")
 	if active_seconds <= 0.0:
 		col = CLOCK_ZERO_TIME_COLOR
 	elif active_seconds < 30.0:
 		col = CLOCK_LOW_TIME_COLOR
-
+	
 	if unified_clock_label.label_settings != null:
 		unified_clock_label.label_settings.font_color = col
 		unified_clock_label.label_settings.outline_size = 3
@@ -1390,22 +1392,22 @@ func set_intro_hud_hidden(hidden: bool) -> void:
 	var show_hud := not intro_hud_hidden
 	var show_p1 := show_hud and ((Global.total_players == 2) or (Global.selected_side == "white"))
 	var show_p2 := show_hud and ((Global.total_players == 2) or (Global.selected_side == "black"))
-
+	
 	for ctrl in [p1_column_panel, p1_name_label, white_hearts_box, white_energy_bar, white_score_label, white_op_badge]:
 		if is_instance_valid(ctrl):
 			ctrl.visible = show_p1
-
+	
 	for ctrl in [p2_column_panel, p2_name_label, black_hearts_box, black_energy_bar, black_score_label, black_op_badge]:
 		if is_instance_valid(ctrl):
 			ctrl.visible = show_p2
-
+	
 	if is_instance_valid(white_mode_label):
 		white_mode_label.visible = show_p1
 		white_mode_label.modulate.a = 1.0 if show_p1 else 0.0
 	if is_instance_valid(black_mode_label):
 		black_mode_label.visible = show_p2
 		black_mode_label.modulate.a = 1.0 if show_p2 else 0.0
-
+	
 	if is_instance_valid(unified_clock_panel):
 		unified_clock_panel.visible = show_hud
 	if is_instance_valid(unified_clock_label):
@@ -1445,8 +1447,62 @@ func _apply_panel_style_and_tween(panel: PanelContainer, bg_col: Color, border_c
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 12
 	panel.add_theme_stylebox_override("panel", sb)
-
+	
 	panel.pivot_offset = panel.size * 0.5
 	panel.scale = Vector2(0.97, 0.97)
 	var t := create_tween()
 	t.tween_property(panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+const PIXEL_FONT_PATH: String = "res://PressStart2P.ttf"
+var _pixel_font_cache: Font = null
+
+func _get_pixel_font_cached() -> Font:
+	if _pixel_font_cache == null and ResourceLoader.exists(PIXEL_FONT_PATH):
+		var res: Resource = load(PIXEL_FONT_PATH)
+		if res is Font:
+			_pixel_font_cache = res as Font
+	return _pixel_font_cache
+
+func _connect_global_signals() -> void:
+	if Global == null:
+		return
+	if Global.has_signal("theme_changed") and not Global.theme_changed.is_connected(_on_global_theme_changed):
+		Global.theme_changed.connect(_on_global_theme_changed)
+	if Global.has_signal("dark_mode_changed") and not Global.dark_mode_changed.is_connected(_on_global_dark_mode_changed):
+		Global.dark_mode_changed.connect(_on_global_dark_mode_changed)
+	if Global.has_signal("guide_arrows_changed") and not Global.guide_arrows_changed.is_connected(_on_global_guide_arrows_changed):
+		Global.guide_arrows_changed.connect(_on_global_guide_arrows_changed)
+
+func _on_global_theme_changed(_set_name: String) -> void:
+	apply_rider_colors_to_ui()
+	_position_dark_mode_badge()
+
+func _on_global_dark_mode_changed(enabled: bool) -> void:
+	if not enabled:
+		if is_instance_valid(dark_mode_badge):
+			dark_mode_badge.visible = false
+		return
+	_setup_dark_mode_badge()
+	_position_dark_mode_badge()
+
+func _on_global_guide_arrows_changed(_enabled: bool) -> void:
+	_reposition_ui()
+
+func _get_energy_track_color(set_name: String, side: String, panel_bg_col: Color) -> Color:
+	var normalized: String = set_name.strip_edges().to_lower()
+	var base: Color = Color(panel_bg_col.r, panel_bg_col.g, panel_bg_col.b, 1.0)
+	
+	match normalized:
+		"warhol":
+			base = base.darkened(0.42) if side == "white" else base.lightened(0.18)
+		"beige":
+			base = base.darkened(0.35) if side == "white" else base.lightened(0.28)
+		"retro":
+			base = base.darkened(0.40) if side == "white" else base.lightened(0.22)
+		_:
+			base = base.darkened(0.45) if side == "white" else base.lightened(0.22)
+	
+	if base.get_luminance() < 0.12:
+		base = base.lightened(0.14)
+	base.a = 0.92
+	return base

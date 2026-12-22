@@ -118,7 +118,7 @@ func _build_difficulty_ui():
 	var back_hover = back_style.duplicate()
 	back_hover.bg_color = Color("#333333")
 	back_hover.border_color = Color("#666666")
-	back_btn.add_theme_stylebox_override("normal", back_style)
+	back_btn.add_theme_stylebox_override("hover", back_hover)
 	
 	back_btn.pressed.connect(func():
 		difficulty_menu.hide()
@@ -165,33 +165,33 @@ func _show_set_selection_menu(menu_to_hide: Control) -> void:
 	set_selection_menu.visible = true
 
 func _on_btn_set_comun_pressed() -> void:
-	Global.current_set_name = "comun"
+	Global.set_theme_set("comun")
 	_show_time_menu(set_selection_menu) 
 
 func _on_btn_set_beige_pressed() -> void:
-	Global.current_set_name = "beige"
+	Global.set_theme_set("beige")
 	_show_time_menu(set_selection_menu) 
 
 func _on_btn_set_warhol_pressed() -> void:
-	Global.current_set_name = "warhol"
+	Global.set_theme_set("warhol")
 	_show_time_menu(set_selection_menu) 
 
 func _on_btn_set_retro_pressed() -> void:
-	Global.current_set_name = "retro"
+	Global.set_theme_set("retro")
 	_show_time_menu(set_selection_menu)
 
 func _show_time_menu(menu_to_hide: Control) -> void:
 	if menu_to_hide: menu_to_hide.visible = false
 	time_menu.visible = true
 
-func _build_time_selection_ui():
+func _build_time_selection_ui() -> void:
 	time_menu = CenterContainer.new()
 	time_menu.hide()
 	time_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(time_menu)
 	
-	var panel = PanelContainer.new()
-	var panel_style = StyleBoxFlat.new()
+	var panel: PanelContainer = PanelContainer.new()
+	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
 	panel_style.bg_color = Color("#111111", 0.95)
 	panel_style.border_width_left = 4
 	panel_style.border_width_top = 4
@@ -206,24 +206,24 @@ func _build_time_selection_ui():
 	panel.add_theme_stylebox_override("panel", panel_style)
 	time_menu.add_child(panel)
 	
-	var vbox = VBoxContainer.new()
+	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 20)
 	panel.add_child(vbox)
 	
-	var title = Label.new()
+	var title: Label = Label.new()
 	title.text = "SELECT TIME"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var title_settings = LabelSettings.new()
+	var title_settings: LabelSettings = LabelSettings.new()
 	title_settings.font = pixel_font
 	title_settings.font_size = 22
 	title_settings.font_color = Color("#ffd700")
 	title_settings.outline_size = 4
-	title_settings.outline_color = Color(0,0,0)
+	title_settings.outline_color = Color(0, 0, 0)
 	title.label_settings = title_settings
 	vbox.add_child(title)
 	
-	var grid = GridContainer.new()
-	grid.columns = 3 
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -233,29 +233,23 @@ func _build_time_selection_ui():
 	_add_time_button(grid, "30 SEC", "BULLET", 30.0, 0.0, Color("#ff4d4d"))
 	_add_time_button(grid, "1 MIN", "BULLET", 60.0, 0.0, Color("#ff4d4d"))
 	_add_time_button(grid, "3 MIN", "BLITZ", 180.0, 0.0, Color("#ffd700"))
-	_add_time_button(grid, "3 + 2", "BLITZ", 180.0, 2.0, Color("#ffd700")) 
+	_add_time_button(grid, "3 + 2", "BLITZ", 180.0, 2.0, Color("#ffd700"))
 	_add_time_button(grid, "5 MIN", "BLITZ", 300.0, 0.0, Color("#ffd700"))
-	_add_time_button(grid, "5 + 3", "RAPID", 300.0, 3.0, Color("#00ff00")) 
+	_add_time_button(grid, "5 + 3", "RAPID", 300.0, 3.0, Color("#00ff00"))
 	_add_time_button(grid, "10 MIN", "RAPID", 600.0, 0.0, Color("#00ff00"))
 	_add_time_button(grid, "30 MIN", "CLASSIC", 1800.0, 0.0, Color("#00ffff"))
 	
-	var dark_mode_btn = CheckButton.new()
+	var dark_mode_btn: CheckButton = CheckButton.new()
 	dark_mode_btn.text = "DARK MODE"
 	dark_mode_btn.button_pressed = Global.is_dark_mode_active
-	var dm_settings = LabelSettings.new()
-	dm_settings.font = load("res://PressStart2P.ttf")
-	
-	var temp_label = Label.new()
-	temp_label.label_settings = dm_settings
-	dark_mode_btn.add_theme_font_override("font", temp_label.label_settings.font)
+	dark_mode_btn.add_theme_font_override("font", pixel_font)
 	dark_mode_btn.add_theme_font_size_override("font_size", 18)
-	
-	dark_mode_btn.toggled.connect(func(toggled_on: bool):
-		Global.is_dark_mode_active = toggled_on
+	dark_mode_btn.toggled.connect(func(toggled_on: bool) -> void:
+		Global.set_dark_mode(toggled_on)
 	)
 	vbox.add_child(dark_mode_btn)
 	
-	var back_btn = Button.new()
+	var back_btn: Button = Button.new()
 	back_btn.text = "BACK"
 	back_btn.custom_minimum_size = Vector2(160, 40)
 	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -263,20 +257,21 @@ func _build_time_selection_ui():
 	back_btn.add_theme_font_size_override("font_size", 14)
 	back_btn.add_theme_color_override("font_color", Color("#a0a0a0"))
 	
-	var back_style = StyleBoxFlat.new()
+	var back_style: StyleBoxFlat = StyleBoxFlat.new()
 	back_style.bg_color = Color("#1e1e1e")
 	back_style.border_width_bottom = 4
 	back_style.border_color = Color("#000000")
 	back_btn.add_theme_stylebox_override("normal", back_style)
 	
-	var back_hover = back_style.duplicate()
+	var back_hover: StyleBoxFlat = back_style.duplicate() as StyleBoxFlat
 	back_hover.bg_color = Color("#333333")
 	back_hover.border_color = Color("#666666")
 	back_btn.add_theme_stylebox_override("hover", back_hover)
 	
-	back_btn.pressed.connect(func():
+	back_btn.pressed.connect(func() -> void:
 		time_menu.hide()
-		set_selection_menu.show() 
+		if set_selection_menu != null:
+			set_selection_menu.show()
 	)
 	vbox.add_child(back_btn)
 

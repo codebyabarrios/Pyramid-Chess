@@ -84,7 +84,8 @@ func reset_for_new_round() -> void:
 	var saved_riders: Array[Node] = []
 	for rider in get_tree().get_nodes_in_group("players"):
 		if is_instance_valid(rider) and not rider.is_queued_for_deletion():
-			if rider.get_parent() == self:
+			var rider_parent: Node = rider.get_parent()
+			if rider_parent == self:
 				remove_child(rider)
 			if not saved_riders.has(rider):
 				saved_riders.append(rider)
@@ -105,7 +106,7 @@ func reset_for_new_round() -> void:
 	paused_ranks.clear()
 	create_board(saved_riders.is_empty())
 	
-	var active_set := _get_active_set_dict()
+	var active_set: Dictionary = _get_active_set_dict()
 	for rider in saved_riders:
 		if is_instance_valid(rider):
 			if rider.get_parent() != self:
@@ -464,36 +465,52 @@ func _adapt_to_viewport() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var fondo_rect = Rect2(Vector2(-BORDER_OFFSET, -BORDER_OFFSET), Vector2(TOTAL_BOARD_PIXELS_WITH_BORDERS, TOTAL_BOARD_PIXELS_WITH_BORDERS))
+	var board_px: float = float(BOARD_SIZE * TILE_SIZE)
+	var fondo_rect := Rect2(
+		Vector2(-BORDER_OFFSET, -BORDER_OFFSET),
+		Vector2(TOTAL_BOARD_PIXELS_WITH_BORDERS, TOTAL_BOARD_PIXELS_WITH_BORDERS)
+	)
 	draw_rect(fondo_rect, Color(0.0, 0.0, 0.0, 0.35), true)
 	draw_rect(fondo_rect, Color.BLACK, false, 2.0)
-	var board_rect := Rect2(Vector2.ZERO, Vector2(BOARD_SIZE * TILE_SIZE, BOARD_SIZE * TILE_SIZE))
+	
+	var board_rect := Rect2(Vector2.ZERO, Vector2(board_px, board_px))
 	draw_rect(board_rect, Color(1.0, 1.0, 1.0, 0.14), false, 2.0)
-	var letras = ["A", "B", "C", "D", "E", "F", "G", "H"]
-	var numeros = ["8", "7", "6", "5", "4", "3", "2", "1"]
-	var font_size = 18
-	var text_color = Color.WHITE
-	var temp_label = Label.new()
-	var default_font = temp_label.get_theme_font("font")
-	temp_label.free()
 	
-	for i in range(8):
-		var texto = letras[i]
-		var centro_x = (i * TILE_SIZE) + (TILE_SIZE / 2.0)
-		var string_size = default_font.get_string_size(texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		var pos_arriba = Vector2(centro_x - (string_size.x / 2.0), -20.0 + (string_size.y / 4.0))
-		draw_string(default_font, pos_arriba, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
-		var pos_abajo = Vector2(centro_x - (string_size.x / 2.0), 532.0 + (string_size.y / 4.0))
-		draw_string(default_font, pos_abajo, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
+	var letras: Array[String] = ["A", "B", "C", "D", "E", "F", "G", "H"]
+	var numeros: Array[String] = ["8", "7", "6", "5", "4", "3", "2", "1"]
+	var font_size: int = 18
+	var text_color: Color = Color.WHITE
+	var default_font: Font = _get_board_font()
+	if default_font == null:
+		_draw_player_board_markers()
+		return
 	
-	for i in range(8):
-		var texto = numeros[i]
-		var centro_y = (i * TILE_SIZE) + (TILE_SIZE / 2.0)
-		var string_size = default_font.get_string_size(texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		var pos_izquierda = Vector2(-20.0 - (string_size.x / 2.0), centro_y + (string_size.y / 4.0))
-		draw_string(default_font, pos_izquierda, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
-		var pos_derecha = Vector2(532.0 - (string_size.x / 2.0), centro_y + (string_size.y / 4.0))
-		draw_string(default_font, pos_derecha, texto, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color)
+	var half_border: float = BORDER_OFFSET * 0.5
+	var top_band_center: float = -half_border
+	var bottom_band_center: float = board_px + half_border
+	var left_band_center: float = -half_border
+	var right_band_center: float = board_px + half_border
+	
+	var ascent: float = default_font.get_ascent(font_size)
+	var descent: float = default_font.get_descent(font_size)
+	var v_offset: float = (ascent - descent) * 0.5 if (ascent + descent) > 0.0 else font_size * 0.35
+	
+	for i in range(BOARD_SIZE):
+		var letra: String = letras[i]
+		var centro_x: float = (float(i) * float(TILE_SIZE)) + (float(TILE_SIZE) * 0.5)
+		var letter_size: Vector2 = default_font.get_string_size(letra, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+		var letter_x: float = centro_x - (letter_size.x * 0.5)
+		
+		draw_string(default_font, Vector2(letter_x, top_band_center + v_offset), letra, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+		draw_string(default_font, Vector2(letter_x, bottom_band_center + v_offset), letra, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+		
+		var numero: String = numeros[i]
+		var centro_y: float = (float(i) * float(TILE_SIZE)) + (float(TILE_SIZE) * 0.5)
+		var num_size: Vector2 = default_font.get_string_size(numero, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+		var num_y: float = centro_y + v_offset
+		
+		draw_string(default_font, Vector2(left_band_center - (num_size.x * 0.5), num_y), numero, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+		draw_string(default_font, Vector2(right_band_center - (num_size.x * 0.5), num_y), numero, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
 	
 	_draw_player_board_markers()
 
@@ -681,12 +698,12 @@ func _draw_player_board_markers() -> void:
 		draw_rect(tile_rect, id_color, false, 2.0)
 
 func _ensure_board_above_wood_background() -> void:
-	var is_primary_board := (name == "Board2D_1")
+	var is_primary_board: bool = (name == "Board2D_1")
 	visible = is_primary_board
 	if is_primary_board:
 		z_index = 2
 	
-	var root_scene := get_tree().current_scene
+	var root_scene: Node = get_tree().current_scene if get_tree() != null else null
 	if root_scene == null:
 		return
 	
@@ -703,8 +720,8 @@ func _ensure_board_above_wood_background() -> void:
 			bg_layer.layer = -1
 			root_scene.add_child(bg_layer)
 		
-		if wood_rect.get_parent() != bg_layer:
-			var old_parent := wood_rect.get_parent()
+		var old_parent: Node = wood_rect.get_parent()
+		if old_parent != bg_layer:
 			if old_parent != null:
 				old_parent.remove_child(wood_rect)
 			bg_layer.add_child(wood_rect)
@@ -782,10 +799,20 @@ func _get_portal_palette_for_active_set() -> Array[Color]:
 func remove_piece_from_matrix(piece_node: Node) -> void:
 	if piece_node == null:
 		return
-	for y in range(BOARD_SIZE):
-		for x in range(BOARD_SIZE):
+	for y in range(board.size()):
+		for x in range(board[y].size()):
 			if board[y][x] == piece_node:
 				board[y][x] = null
 
-var last_tile_position: Vector2 = Vector2.ZERO
-var _return_tween: Tween = null
+var _board_font_cache: Font = null
+
+func _get_board_font() -> Font:
+	if _board_font_cache == null and ResourceLoader.exists("res://PressStart2P.ttf"):
+		var res: Resource = load("res://PressStart2P.ttf")
+		if res is Font:
+			_board_font_cache = res as Font
+	if _board_font_cache == null:
+		var lbl := Label.new()
+		_board_font_cache = lbl.get_theme_font("font")
+		lbl.free()
+	return _board_font_cache

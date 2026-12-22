@@ -9,7 +9,8 @@ res://scenes/queen/queen.tscn::1c5e0318d51bd75a971973a6c85ff307::1788027005::res
 res://scenes/rook/rook.tscn::15ffd8d2c8583e66208829e47d903d90::1788027005::res://.godot/exported/133200997/export-426bfb342fb88fdfe383a0176c76713b-rook.scn
 res://scenes/final_winner_panel.tscn::f0f190606d6570de987e20957976d045::1786063319::res://.godot/exported/133200997/export-1f295a238b0c6128c88814ff97784571-final_winner_panel.scn
 res://scenes/game_over_panel.tscn::179e860ba697a2ada2fa2b966feda880::1786244241::res://.godot/exported/133200997/export-1f7e6e994f3502b5405881e6ac41c70f-game_over_panel.scn
-res://scenes/main.tscn::71d977109d9726275296fcd0d2aed1f6::1788144385::res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn
-res://board_2d.tscn::9168e971975eb28de1b8ae79eb382107::1788026668::res://.godot/exported/133200997/export-ffc9f8113f5d36ebcaba446f78f54d10-board_2d.scn
+res://scenes/main.tscn::8d0d30bbeebc34df273a57e7607c7871::1797029476::res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn
+res://board_2d.tscn::a72118defd3088a940f2927be6f4d4fb::1796174941::res://.godot/exported/133200997/export-ffc9f8113f5d36ebcaba446f78f54d10-board_2d.scn
 res://FloatingText.tscn::ffaea0879f44206e6216d54a2db4fcd0::1783974183::res://.godot/exported/133200997/export-90b0b00a1b6b155e7a219f01b14c116d-FloatingText.scn
 res://MainMenu.tscn::36c7737423a8b9d092078937df1dc26e::1789622721::res://.godot/exported/133200997/export-e20540a8a37e906f11cb1dae59cc6ed4-MainMenu.scn
+res://PauseMenu.tscn::cb7019be9cb93164c25c972be043eb65::1795643641::res://.godot/exported/133200997/export-e694a7db1e3244a8ac0ebc5f93763469-PauseMenu.scn

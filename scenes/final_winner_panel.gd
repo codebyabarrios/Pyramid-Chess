@@ -120,7 +120,7 @@ func animate_entry(winner_side: int = 0) -> void:
 		var tween := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 		tween.bind_node(self)
 		tween.tween_property(_header_panel, "scale", Vector2.ONE, 0.26)
-
+	
 	var target := _p1_panel if winner_side == 1 else (_p2_panel if winner_side == 2 else null)
 	if is_instance_valid(target):
 		target.pivot_offset = target.size * 0.5
@@ -130,26 +130,41 @@ func animate_entry(winner_side: int = 0) -> void:
 		tw.tween_property(target, "scale", Vector2(1.02, 1.02), 0.30)
 		tw.tween_property(target, "scale", Vector2.ONE, 0.14)
 
+const PIXEL_FONT_PATH: String = "res://PressStart2P.ttf"
+var _pixel_font: Font = null
+
+func _get_pixel_font() -> Font:
+	if _pixel_font == null and ResourceLoader.exists(PIXEL_FONT_PATH):
+		var res: Resource = load(PIXEL_FONT_PATH)
+		if res is Font:
+			_pixel_font = res as Font
+	return _pixel_font
+
 func _on_menu_pressed() -> void:
-	Gamemanager._on_menu_button_pressed()
+	if Gamemanager == null:
+		return
+	if Gamemanager.has_method("request_return_to_menu"):
+		Gamemanager.request_return_to_menu()
+	else:
+		Gamemanager._on_menu_button_pressed()
 
 func _build_duel_layout() -> void:
 	if is_instance_valid(_overlay_root):
 		_overlay_root.visible = true
 		return
-
+	
 	_overlay_root = Control.new()
 	_overlay_root.name = "FinalDuelOverlay"
 	_overlay_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay_root.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_overlay_root)
-
+	
 	_dim_rect = ColorRect.new()
 	_dim_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim_rect.color = Color(0.04, 0.05, 0.08, 0.88)
 	_dim_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay_root.add_child(_dim_rect)
-
+	
 	_header_panel = PanelContainer.new()
 	_header_panel.anchor_left = 0.5
 	_header_panel.anchor_right = 0.5
@@ -160,27 +175,27 @@ func _build_duel_layout() -> void:
 	_header_panel.offset_bottom = 146.0
 	_header_panel.custom_minimum_size = Vector2(720, 126)
 	_overlay_root.add_child(_header_panel)
-
+	
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 8)
 	_header_panel.add_child(vbox)
-
+	
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.custom_minimum_size = Vector2(0, 28)
 	vbox.add_child(_title_label)
-
+	
 	_winner_label = Label.new()
 	_winner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_winner_label.custom_minimum_size = Vector2(0, 24)
 	vbox.add_child(_winner_label)
-
+	
 	_motif_label = Label.new()
 	_motif_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_motif_label.custom_minimum_size = Vector2(0, 18)
 	vbox.add_child(_motif_label)
-
+	
 	_p1_panel = PanelContainer.new()
 	_p1_panel.anchor_left = 0.05
 	_p1_panel.anchor_right = 0.47
@@ -188,7 +203,7 @@ func _build_duel_layout() -> void:
 	_p1_panel.anchor_bottom = 0.78
 	_overlay_root.add_child(_p1_panel)
 	_p1_rows = _build_stat_column(_p1_panel)
-
+	
 	_p2_panel = PanelContainer.new()
 	_p2_panel.anchor_left = 0.53
 	_p2_panel.anchor_right = 0.95
@@ -196,7 +211,7 @@ func _build_duel_layout() -> void:
 	_p2_panel.anchor_bottom = 0.78
 	_overlay_root.add_child(_p2_panel)
 	_p2_rows = _build_stat_column(_p2_panel)
-
+	
 	_footer_box = HBoxContainer.new()
 	_footer_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_footer_box.anchor_left = 0.5
@@ -214,11 +229,11 @@ func _build_stat_column(parent_panel: PanelContainer) -> Dictionary:
 	margin.add_theme_constant_override("margin_top", 22)
 	margin.add_theme_constant_override("margin_bottom", 22)
 	parent_panel.add_child(margin)
-
+	
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 18)
 	margin.add_child(vbox)
-
+	
 	var keys := ["header", "rounds", "total_pts", "best_time"]
 	var rows := {}
 	for k in keys:
@@ -238,12 +253,15 @@ func _build_stat_column(parent_panel: PanelContainer) -> Dictionary:
 	return rows
 
 func _reparent_button_to_footer() -> void:
-	if is_instance_valid(menu_btn):
-		if menu_btn.get_parent() != _footer_box:
-			menu_btn.get_parent().remove_child(menu_btn)
-			_footer_box.add_child(menu_btn)
-		menu_btn.custom_minimum_size = Vector2(260, 56)
-		menu_btn.visible = true
+	if not is_instance_valid(menu_btn) or not is_instance_valid(_footer_box):
+		return
+	var current_parent: Node = menu_btn.get_parent()
+	if current_parent != _footer_box:
+		if current_parent != null:
+			current_parent.remove_child(menu_btn)
+		_footer_box.add_child(menu_btn)
+	menu_btn.custom_minimum_size = Vector2(260, 56)
+	menu_btn.visible = true
 
 func _set_row_data(rows: Dictionary, key: String, text: String, col: Color, outline: Color, is_winner: bool) -> void:
 	if not rows.has(key):
@@ -294,9 +312,10 @@ func _apply_panel_style(panel: PanelContainer, bg: Color, accent: Color, highlig
 func _set_label_style(lbl: Label, col: Color, size_px: int, outline_px: int, outline_col: Color = Color.BLACK) -> void:
 	if not is_instance_valid(lbl):
 		return
-	var ls := LabelSettings.new()
-	if ResourceLoader.exists("res://PressStart2P.ttf"):
-		ls.font = load("res://PressStart2P.ttf")
+	var ls: LabelSettings = LabelSettings.new()
+	var font: Font = _get_pixel_font()
+	if font != null:
+		ls.font = font
 	ls.font_size = size_px
 	ls.font_color = col
 	ls.outline_size = outline_px
@@ -318,30 +337,49 @@ func _get_header_tile_colors(set_name: String) -> Dictionary:
 			return {"bg": Color("#e9e4d8"), "text": Color("#232325"), "outline": Color("#f4f1ea")}
 
 func _get_set_name() -> String:
-	if Global != null and "current_set_name" in Global:
-		var s := str(Global.current_set_name).strip_edges().to_lower()
-		if s != "":
-			if s in ["comun", "b&w", "b_w", "bw", "default"]:
-				return "comun"
-			if "warhol" in s:
-				return "warhol"
-			if "beige" in s:
-				return "beige"
-			if "retro" in s:
-				return "retro"
-			return s
+	if Global == null:
+		return "comun"
+	var raw: String = ""
+	if "current_set_name" in Global:
+		raw = str(Global.current_set_name)
+	if Global.has_method("normalize_set_name"):
+		var normalized: String = str(Global.normalize_set_name(raw))
+		if not normalized.is_empty():
+			return normalized
+	var s: String = raw.strip_edges().to_lower()
+	if s.is_empty() or s in ["comun", "b&w", "b_w", "bw", "default"]:
+		return "comun"
+	if "warhol" in s:
+		return "warhol"
+	if "beige" in s:
+		return "beige"
+	if "retro" in s:
+		return "retro"
 	return "comun"
 
 func _get_palette(set_name: String) -> Dictionary:
-	match set_name:
+	var normalized: String = _get_set_name() if set_name.is_empty() else set_name
+	var fallback_p1: Color = Color("#f4f1ea")
+	var fallback_p2: Color = Color("#232325")
+	match normalized:
 		"warhol":
-			return {"p1": Color("#ff4fa3"), "p2": Color("#2d7dff")}
+			fallback_p1 = Color("#ff4fa3")
+			fallback_p2 = Color("#2d7dff")
 		"beige":
-			return {"p1": Color("#f5e79e"), "p2": Color("#3a322c")}
+			fallback_p1 = Color("#f5e79e")
+			fallback_p2 = Color("#3a322c")
 		"retro":
-			return {"p1": Color("#7be0ff"), "p2": Color("#2a3566")}
+			fallback_p1 = Color("#7be0ff")
+			fallback_p2 = Color("#2a3566")
 		_:
-			return {"p1": Color("#f4f1ea"), "p2": Color("#232325")}
+			fallback_p1 = Color("#f4f1ea")
+			fallback_p2 = Color("#232325")
+	
+	if Global != null and Global.has_method("get_theme_color"):
+		fallback_p1 = Global.get_theme_color("p1_accent", fallback_p1, normalized)
+		fallback_p2 = Global.get_theme_color("p2_accent", fallback_p2, normalized)
+	
+	return {"p1": fallback_p1, "p2": fallback_p2}
 
 func _make_panel_bg(set_name: String, opposite_col: Color, own_col: Color, is_p1: bool) -> Color:
 	var c := opposite_col

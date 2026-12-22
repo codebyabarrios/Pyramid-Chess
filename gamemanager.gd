@@ -85,6 +85,20 @@ const INITIAL_DARKOUT_DELAY: float = 3.5
 var initial_darkout_timer: float = 0.0
 var _initial_darkout_started: bool = false
 
+const HARD_SURVIVAL_CONFIG: Dictionary = {
+	"idle_drain_per_sec": 4.0, 
+	"move_drain_per_sec": 12.0,  
+	"move_step_cost": 2.5,   
+	"stun_recovery_ratio": 1.0,  
+	"capture_energy_by_piece": {
+		"pawn": 12.0,
+		"knight": 24.0,
+		"bishop": 28.0,
+		"rook": 44.0,
+		"queen": 75.0,
+	},
+}
+
 func _ready() -> void:
 	if get_parent() != get_tree().root:
 		queue_free()
@@ -254,7 +268,7 @@ func process_capture(piece_type: String, same_color: bool, rider_color: String, 
 			applied_energy_gain = energy_gain * 0.5
 			_add_energy(rider_color, applied_energy_gain)
 		elif Global.difficulty == "hard":
-			applied_energy_gain = energy_gain * 0.8
+			applied_energy_gain = _get_hard_capture_energy(piece_type)
 			_add_energy(rider_color, applied_energy_gain)
 		
 		var multiplier: float = 1.0
@@ -334,55 +348,73 @@ func process_capture(piece_type: String, same_color: bool, rider_color: String, 
 	elif text_to_display != "":
 		_spawn_floating_text(text_to_display, visual_color, rider_color)
 
-func _process_energy_timers(delta: float):
+func _process_energy_timers(delta: float) -> void:
 	if _white_move_grace_timer > 0.0:
-		_white_move_grace_timer = max(_white_move_grace_timer - delta, 0.0)
+		_white_move_grace_timer = maxf(_white_move_grace_timer - delta, 0.0)
 	if _black_move_grace_timer > 0.0:
-		_black_move_grace_timer = max(_black_move_grace_timer - delta, 0.0)
+		_black_move_grace_timer = maxf(_black_move_grace_timer - delta, 0.0)
 	
 	white_is_moving = _white_move_grace_timer > 0.0
 	black_is_moving = _black_move_grace_timer > 0.0
 	
-	if Global.difficulty == "medium":
+	var diff: String = String(Global.difficulty).to_lower()
+	
+	if diff == "medium":
 		if not white_is_stunned:
-			white_energy = min(white_energy + 8.0 * delta, max_energy)
+			white_energy = minf(white_energy + 8.0 * delta, max_energy)
 		if not black_is_stunned:
-			black_energy = min(black_energy + 8.0 * delta, max_energy)
-	elif Global.difficulty == "hard":
-		if not white_is_stunned and white_is_moving:
-			white_energy = min(white_energy + 10.0 * delta, max_energy)
-		if not black_is_stunned and black_is_moving:
-			black_energy = min(black_energy + 10.0 * delta, max_energy)
+			black_energy = minf(black_energy + 8.0 * delta, max_energy)
+	elif diff == "hard":
+		var idle_drain: float = float(HARD_SURVIVAL_CONFIG["idle_drain_per_sec"])
+		var move_drain: float = float(HARD_SURVIVAL_CONFIG["move_drain_per_sec"])
+		
+		if not white_is_stunned:
+			var w_drain: float = move_drain if white_is_moving else idle_drain
+			_add_energy("white", -w_drain * delta)
+		
+		if Global.total_players == 2 and not black_is_stunned:
+			var b_drain: float = move_drain if black_is_moving else idle_drain
+			_add_energy("black", -b_drain * delta)
 	
 	if white_is_frenzy:
 		white_frenzy_timer -= delta
-		if white_frenzy_timer <= 0:
+		if white_frenzy_timer <= 0.0:
 			white_is_frenzy = false
 			white_energy = 0.0
 	
 	if black_is_frenzy:
 		black_frenzy_timer -= delta
-		if black_frenzy_timer <= 0:
+		if black_frenzy_timer <= 0.0:
 			black_is_frenzy = false
 			black_energy = 0.0
 	
 	if white_is_stunned:
 		white_stun_timer -= delta
-		var stun_progress := clampf(1.0 - (white_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
+		var stun_progress: float = clampf(1.0 - (white_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
 		white_energy = stun_progress * max_energy
-		if white_stun_timer <= 0:
+		if white_stun_timer <= 0.0:
 			white_is_stunned = false
 			white_stun_timer = 0.0
-			white_energy = max_energy if Global.difficulty != "easy" else 0.0
+			if diff == "easy":
+				white_energy = 0.0
+			elif diff == "hard":
+				white_energy = max_energy * float(HARD_SURVIVAL_CONFIG["stun_recovery_ratio"])
+			else:
+				white_energy = max_energy
 	
 	if black_is_stunned:
 		black_stun_timer -= delta
-		var stun_progress_b := clampf(1.0 - (black_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
+		var stun_progress_b: float = clampf(1.0 - (black_stun_timer / maxf(stun_duration, 0.01)), 0.0, 1.0)
 		black_energy = stun_progress_b * max_energy
-		if black_stun_timer <= 0:
+		if black_stun_timer <= 0.0:
 			black_is_stunned = false
 			black_stun_timer = 0.0
-			black_energy = max_energy if Global.difficulty != "easy" else 0.0
+			if diff == "easy":
+				black_energy = 0.0
+			elif diff == "hard":
+				black_energy = max_energy * float(HARD_SURVIVAL_CONFIG["stun_recovery_ratio"])
+			else:
+				black_energy = max_energy
 
 func _time_ran_out() -> void:
 	if is_game_over_triggered:
@@ -435,37 +467,42 @@ func can_rider_move(rider_color: String) -> bool:
 
 func consume_movement_energy(rider_color: String):
 	notify_rider_moved(rider_color)
-	if Global.difficulty == "medium":
+	var diff: String = String(Global.difficulty).to_lower()
+	if diff == "medium":
 		_add_energy(rider_color, -15.0)
-	elif Global.difficulty == "hard":
-		_add_energy(rider_color, 4.0)
+	elif diff == "hard":
+		var step_cost: float = float(HARD_SURVIVAL_CONFIG["move_step_cost"])
+		if rider_color == "white":
+			white_energy = maxf(white_energy - step_cost, 0.0)
+		else:
+			black_energy = maxf(black_energy - step_cost, 0.0)
 
 func apply_idle_drain(rider_color: String, delta: float):
-	if Global.difficulty == "hard" and not is_rider_moving(rider_color):
-		_add_energy(rider_color, -25.0 * delta)
+	return
 
-func _add_energy(rider_color: String, amount: float):
+func _add_energy(rider_color: String, amount: float) -> void:
+	var diff: String = String(Global.difficulty).to_lower()
 	if rider_color == "white":
-		if white_is_frenzy:
+		if white_is_frenzy or white_is_stunned:
 			return
-		white_energy = clamp(white_energy + amount, 0.0, max_energy)
-		if white_energy >= max_energy and Global.difficulty == "easy":
+		white_energy = clampf(white_energy + amount, 0.0, max_energy)
+		if white_energy >= max_energy and diff == "easy":
 			white_is_frenzy = true
 			white_frenzy_timer = frenzy_duration
 			_spawn_floating_text("FRENZY!", Color("#00ffff"), "white")
-		elif white_energy <= 0.0 and Global.difficulty in ["medium", "hard"] and not white_is_stunned:
+		elif white_energy <= 0.0 and diff in ["medium", "hard"]:
 			white_is_stunned = true
 			white_stun_timer = stun_duration
 			_spawn_floating_text("STUNNED!", Color("#ff0000"), "white")
 	else:
-		if black_is_frenzy:
+		if black_is_frenzy or black_is_stunned:
 			return
-		black_energy = clamp(black_energy + amount, 0.0, max_energy)
-		if black_energy >= max_energy and Global.difficulty == "easy":
+		black_energy = clampf(black_energy + amount, 0.0, max_energy)
+		if black_energy >= max_energy and diff == "easy":
 			black_is_frenzy = true
 			black_frenzy_timer = frenzy_duration
 			_spawn_floating_text("FRENZY!", Color("#ff9900"), "black")
-		elif black_energy <= 0.0 and Global.difficulty in ["medium", "hard"] and not black_is_stunned:
+		elif black_energy <= 0.0 and diff in ["medium", "hard"]:
 			black_is_stunned = true
 			black_stun_timer = stun_duration
 			_spawn_floating_text("STUNNED!", Color("#ff0000"), "black")
@@ -520,23 +557,23 @@ func _on_next_round_pressed() -> void:
 	for rider in get_tree().get_nodes_in_group("players"):
 		if is_instance_valid(rider) and rider.has_method("stop_critical_pulse"):
 			rider.stop_critical_pulse()
-	var s_ui := get_tree().current_scene.find_child("ScoreInterface", true, false) if get_tree().current_scene else null
-	if s_ui and s_ui.has_method("stop_all_critical_hud"):
+	var s_ui: Node = _get_score_interface()
+	if s_ui != null and s_ui.has_method("stop_all_critical_hud"):
 		s_ui.stop_all_critical_hud()
 	
 	get_tree().paused = false
-	var main_scene = get_tree().current_scene
-	if not main_scene:
+	var main_scene: Node = get_tree().current_scene
+	if main_scene == null:
 		return
 	
-	var panel = main_scene.find_child("*GameOverPan*", true, false)
+	var panel: Node = main_scene.find_child("*GameOverPan*", true, false)
 	if panel != null:
 		panel.hide()
 	
 	if current_board >= MAX_BOARDS:
 		AudioManager.play_final_round()
-		var final_panel = main_scene.find_child("*FinalWinnerPan*", true, false)
-		if final_panel:
+		var final_panel: Node = main_scene.find_child("*FinalWinnerPan*", true, false)
+		if final_panel != null:
 			final_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 			final_panel.visible = true
 			if final_panel.has_method("show_final_stats"):
@@ -563,7 +600,7 @@ func _on_next_round_pressed() -> void:
 	_training_music_started = false
 	_reset_dark_mode_state()
 	
-	var all_riders = get_tree().get_nodes_in_group("players")
+	var all_riders: Array[Node] = get_tree().get_nodes_in_group("players")
 	for rider in all_riders:
 		if is_instance_valid(rider):
 			rider.process_mode = Node.PROCESS_MODE_INHERIT
@@ -572,8 +609,8 @@ func _on_next_round_pressed() -> void:
 			rider.is_riding_rank = false
 			rider.direction = 0
 	
-	var score_interface = main_scene.find_child("ScoreInterface", true, false)
-	if is_instance_valid(score_interface):
+	var score_interface: Node = _get_score_interface()
+	if score_interface != null:
 		score_interface.process_mode = Node.PROCESS_MODE_INHERIT
 		if score_interface.has_method("clear_active_operations"):
 			score_interface.clear_active_operations()
@@ -937,23 +974,34 @@ func _find_rider_by_color(rider_color: String) -> Node:
 	return null
 
 func _do_hitstop_and_shake(freeze_seconds: float = 0.06, shake_px: float = 5.0) -> void:
+	if _hitstop_active:
+		return
+	_hitstop_active = true
+	var prev_scale: float = Engine.time_scale
 	Engine.time_scale = 0.05
-	await get_tree().create_timer(freeze_seconds, true, false, true).timeout
-	Engine.time_scale = 1.0
 	
-	var board := _get_main_board()
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var timer: SceneTreeTimer = tree.create_timer(freeze_seconds, true, false, true)
+		if timer != null:
+			await timer.timeout
+	
+	Engine.time_scale = prev_scale if prev_scale > 0.05 else 1.0
+	_hitstop_active = false
+	
+	var board: Node = _get_main_board()
 	if board == null or not is_instance_valid(board):
 		return
 	
 	var base_pos: Vector2 = board.position
-	var t := create_tween()
+	var t: Tween = create_tween()
 	t.tween_property(board, "position", base_pos + Vector2(shake_px, -shake_px * 0.5), 0.035)
 	t.tween_property(board, "position", base_pos + Vector2(-shake_px * 0.8, shake_px * 0.5), 0.035)
 	t.tween_property(board, "position", base_pos + Vector2(shake_px * 0.4, 0.0), 0.035)
 	t.tween_property(board, "position", base_pos, 0.04)
-	t.chain().tween_callback(func():
-		var s_ui := get_tree().current_scene.find_child("ScoreInterface", true, false) if get_tree().current_scene else null
-		if s_ui and s_ui.has_method("ensure_hud_visible"):
+	t.chain().tween_callback(func() -> void:
+		var s_ui: Node = _get_score_interface()
+		if s_ui != null and s_ui.has_method("ensure_hud_visible"):
 			s_ui.ensure_hud_visible()
 	)
 
@@ -969,3 +1017,28 @@ func is_rider_moving(rider_color: String) -> bool:
 	if rider_color == "white":
 		return white_is_moving or _white_move_grace_timer > 0.0
 	return black_is_moving or _black_move_grace_timer > 0.0
+
+var _hitstop_active: bool = false
+
+func set_game_active(active: bool) -> void:
+	active_game = active
+
+func request_next_round() -> void:
+	_on_next_round_pressed()
+
+func request_return_to_menu() -> void:
+	_on_menu_button_pressed()
+
+func _get_score_interface() -> Node:
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.current_scene == null:
+		return null
+	var node: Node = tree.current_scene.find_child("ScoreInterface", true, false)
+	if node != null and is_instance_valid(node):
+		return node
+	return null
+
+func _get_hard_capture_energy(piece_type: String) -> float:
+	var table: Dictionary = HARD_SURVIVAL_CONFIG["capture_energy_by_piece"]
+	var key: String = piece_type.strip_edges().to_lower()
+	return float(table.get(key, 10.0))

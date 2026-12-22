@@ -280,12 +280,12 @@ func _hide_intro_banner(round_label: Control) -> void:
 func _style_banner_label(round_label: Control, text_val: String, is_long_intro: bool = false) -> void:
 	if round_label == null or not is_instance_valid(round_label):
 		return
-
+	
 	var lbl := round_label as Label
 	if lbl == null:
 		round_label.visible = true
 		return
-
+	
 	lbl.text = text_val
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -294,7 +294,7 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 	lbl.scale = Vector2.ONE
 	lbl.modulate.a = 1.0
 	lbl.z_index = 100
-
+	
 	var settings: LabelSettings = lbl.label_settings
 	if settings == null:
 		settings = LabelSettings.new()
@@ -302,13 +302,13 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 		lbl.label_settings = settings
 	elif settings.font == null:
 		settings.font = BANNER_FONT
-
+	
 	settings.font_size = 15 if is_long_intro else 26
 	settings.font_color = Color.BLACK
 	settings.outline_size = 0
-
+	
 	var vp_rect: Rect2 = get_viewport().get_visible_rect()
-
+	
 	if is_instance_valid(_intro_box) and lbl.get_parent() == _intro_box:
 		var bg_ctrl := lbl.get_node_or_null("BannerBg") as Control
 		if is_instance_valid(bg_ctrl):
@@ -325,7 +325,7 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 		_intro_box.visible = true
 		lbl.visible = true
 		return
-
+	
 	var bg_panel := lbl.get_node_or_null("BannerBg") as Panel
 	if bg_panel == null:
 		bg_panel = Panel.new()
@@ -339,7 +339,7 @@ func _style_banner_label(round_label: Control, text_val: String, is_long_intro: 
 		sb.set_corner_radius_all(6)
 		bg_panel.add_theme_stylebox_override("panel", sb)
 		lbl.add_child(bg_panel)
-
+	
 	lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	lbl.reset_size()
 	var min_sz: Vector2 = lbl.get_combined_minimum_size()
